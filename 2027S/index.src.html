@@ -1440,7 +1440,7 @@
             ? '../../20-univ-finder/data/seasonal-updates.json'
             : `${DATA_RAW}/seasonal-updates.json`;
 
-        // Visit counter (GAS web app, abroad@ — backoffice repo visit-counter-gas/).
+        // Visit counter (GAS web app, ysoia@ — backoffice repo visit-counter-gas/).
         // Stores daily/total numbers only; '' disables the widget entirely.
         const VISIT_COUNTER_URL = 'https://script.google.com/macros/s/AKfycbxWz4Emr0bL8PhlmmV_aPz3w-IArLBMFEjJpZdM1gLXa3K1TUQI-dVQTW2INeH6GqHuHQ/exec';
 
@@ -2615,13 +2615,13 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const attributionKo = () =>
                 `데이터 출처: 연세대학교 국제처 OIA UnivFinder (${SOURCE_URL}) · 다운로드 ${downloadedOn()} 기준 · ` +
                 `무단 전재·재배포 및 AI 학습 목적의 이용을 금지합니다 · ` +
-                `최신 정보는 국제처 공식 공지를 확인하시기 바랍니다 · 문의 abroad@yonsei.ac.kr`;
+                `최신 정보는 국제처 공식 공지를 확인하시기 바랍니다 · 문의 ysoia@yonsei.ac.kr`;
             // jsPDF 기본 폰트에는 한글 글리프가 없어 그대로 넣으면 깨진다.
             // 폰트 임베드는 수백 KB가 추가되므로 PDF 표기는 영문으로만 유지한다.
             const attributionEn = () =>
                 `Source: Yonsei OIA UnivFinder (${SOURCE_URL}) · Downloaded ${downloadedOn()} · ` +
                 `Redistribution and use for AI training are prohibited · ` +
-                `Verify current data via official OIA announcements · abroad@yonsei.ac.kr`;
+                `Verify current data via official OIA announcements · ysoia@yonsei.ac.kr`;
             // 데이터 시트 1행은 지워질 수 있으므로 이용조건 전문은 별도 시트로도 남긴다.
             const termsSheetRows = () => [
                 ['Yonsei OIA UnivFinder — 데이터 이용 조건 / Terms of Use'],
@@ -2630,14 +2630,14 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 ['다운로드 일자 Downloaded', downloadedOn()],
                 ['출처 표기 Attribution', `데이터 출처: 연세대학교 국제처 OIA UnivFinder (${SOURCE_URL})`],
                 ['이용안내 전문 Full terms', `${SOURCE_URL} → 이용안내 (Terms of Use)`],
-                ['문의 Contact', 'abroad@yonsei.ac.kr'],
+                ['문의 Contact', 'ysoia@yonsei.ac.kr'],
                 [],
                 ['1', '본 파일의 데이터는 연세대학교 국제처가 구축·관리하는 자료입니다. 사전 허가 없는 전재·재배포 및 AI 학습 목적의 이용을 금지합니다.'],
                 ['2', '파견교 정보(정원·지원요건 등)는 매 학기 변경됩니다. 최종 확인은 국제처 공식 공지 및 파견교 게시 내용을 기준으로 하시기 바랍니다.'],
                 ['3', '인용·2차 활용 시 사전에 국제처로 문의하시고 위 출처 표기를 포함하여 주시기 바랍니다.'],
                 ['4', '국제처가 제공하지 않은 비공식 2차 가공물의 정보 오류에 대하여 국제처는 책임지지 않습니다.'],
                 [],
-                ['EN', 'Data in this file is maintained by the Office of International Affairs, Yonsei University. Redistribution and use for AI training are prohibited without prior permission. Partner university information changes each semester; verify against official OIA announcements. For citation or secondary use, contact abroad@yonsei.ac.kr and include the attribution above.'],
+                ['EN', 'Data in this file is maintained by the Office of International Affairs, Yonsei University. Redistribution and use for AI training are prohibited without prior permission. Partner university information changes each semester; verify against official OIA announcements. For citation or secondary use, contact ysoia@yonsei.ac.kr and include the attribution above.'],
             ];
 
             // 'pdf' | 'excel' | null — first click also downloads the CDN lib (~1-2s)
@@ -3296,7 +3296,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             Unauthorized crawling, reproduction, redistribution, or use for AI training is prohibited.
                         </p>
                         <p>
-                            문의 Contact: <a href="mailto:abroad@yonsei.ac.kr">abroad@yonsei.ac.kr</a>
+                            문의 Contact: <a href="mailto:ysoia@yonsei.ac.kr">ysoia@yonsei.ac.kr</a>
                             {' · '}
                             <a href="/terms" target="_blank" rel="noopener noreferrer">이용안내 Terms of Use</a>
                         </p>
