@@ -42,6 +42,8 @@
          them out of <head> cuts ~440KB gzip of parser-blocking JS on first load. -->
     <!-- Pure term/deadline logic (unit-tested in 2027S/tests/term.test.js) -->
     <script src="/lib/term.js"></script>
+    <!-- Per-term offerings merge (unit-tested in 2027S/tests/offerings.test.js) -->
+    <script src="/lib/offerings.js"></script>
     <!-- Pure seasonal (summer/winter) helpers (unit-tested in 2027S/tests/seasonal.test.js) -->
     <script src="/lib/seasonal.js"></script>
     <script src="/lib/campus_map.js"></script>
@@ -1324,6 +1326,12 @@
     background:var(--bg-soft); border:1px solid var(--line-strong);
     padding:3px 9px; border-radius:999px; margin-left:8px; vertical-align:middle; }
 .university-card.is-norecruit { opacity:0.82; }
+/* Being-confirmed badge: unknown is not unavailable, so no dimming and brand tone */
+.yz-pending-badge { display:inline-block; font-size:10px; font-weight:700;
+    letter-spacing:0.06em; text-transform:uppercase; color:var(--brand);
+    background:var(--brand-soft); border:1px solid #c9d6e8;
+    padding:3px 9px; border-radius:999px; margin-left:8px; vertical-align:middle; }
+.yz-term-note { display:block; font-size:12px; font-weight:400; color:var(--ink-muted); margin-top:2px; }
     </style>
 </head>
 <body>
@@ -1334,7 +1342,7 @@
     (function (root) {
       var NEW_UPDATED_WINDOW_DAYS = 60;
       var FIELD_LABELS = {
-        quota: 'Quota', quota_unit: 'Quota unit',
+        quota: 'Quota', quota_unit: 'Quota unit', round_status: 'Recruiting status',
         accepts_undergrad: 'Open to Undergraduate', accepts_grad: 'Open to Graduate',
         gpa_required: 'GPA Required', toefl_total: 'TOEFL iBT',
         toefl_subscores: 'TOEFL subscores',
@@ -1451,8 +1459,7 @@ const HEADER_LINKS = IS_SEASONAL ? [_OIA_PROGRAM_INFO, {
   label: '2027S Info-Session',
   url: 'https://oiaexchange.netlify.app/'
 }, _APPLICATION_GUIDE];
-const MASTER_JSON_URL = IS_LOCAL_DEV ? '/data/universities-data.json' : `${DATA_RAW}/universities-data.json`;
-const UPDATES_JSON_URL = IS_LOCAL_DEV ? '/data/universities-updates.json' : `${DATA_RAW}/universities-updates.json`;
+const DATA_BASE = IS_LOCAL_DEV ? '/data' : DATA_RAW;
 const MOCK_MASTER = [{
   university_name: 'University of Washington',
   slug: 'university-of-washington',
@@ -2141,9 +2148,19 @@ function normalizeJsonPayloads(masterJson, updatesJson) {
     contentMap
   };
 }
-async function loadAllData() {
-  if (MASTER_JSON_URL && UPDATES_JSON_URL) {
-    const [masterJson, updatesJson] = await Promise.all([fetchJson(MASTER_JSON_URL), fetchJson(UPDATES_JSON_URL)]);
+async function fetchOfferingsOrNull(url) {
+  if (!url) return null;
+  try {
+    return await fetchJson(url);
+  } catch (e) {
+    console.warn('[term] offerings file unavailable; schools show "Being confirmed":', e.message);
+    return null;
+  }
+}
+async function loadAllData(boot) {
+  if (DATA_BASE) {
+    const urls = OfferingsLib.dataUrls(boot && boot.mode || 'current', SEMESTER_CODE, DATA_BASE);
+    const [masterJson, updatesJson, offerings] = await Promise.all([fetchJson(urls.master), fetchJson(urls.updates), fetchOfferingsOrNull(urls.terms)]);
     const {
       masterRows,
       updates,
@@ -2153,6 +2170,7 @@ async function loadAllData() {
       masterRows,
       updates,
       contentMap,
+      offerings,
       mock: false,
       source: 'json'
     };
@@ -2178,6 +2196,25 @@ const isEnglishOffered = u => u.language1 === 'English';
 const isNonEnglishOffered = u => !!u.language2;
 const isUIC = u => /UIC Exclusive/i.test(u.name);
 const favKey = u => u.slug || u.name;
+function slotsDisplay(u, closedFallback) {
+  const {
+    badge
+  } = OfferingsLib.statusLabel(u, SEMESTER.code);
+  if (TermLib.isRecruiting(u, SEMESTER.code) && !badge) {
+    return {
+      kind: 'quota',
+      label: `${u.quota}${u.quotaUnit ? ' ' + u.quotaUnit : ''}`
+    };
+  }
+  if (!TermLib.isClosed(u, SEMESTER.code)) return {
+    kind: 'pending',
+    label: badge || 'Being confirmed'
+  };
+  return {
+    kind: 'closed',
+    label: badge || (u.roundStatus ? `Not offered for ${SEMESTER.full}` : closedFallback)
+  };
+}
 const searchNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const acceptsOneSemester = u => u.fallOneSemester || u.springOneSemester;
 const acceptsCalendarYear = u => u.fallCalendarYear || u.springCalendarYear;
@@ -2461,9 +2498,10 @@ function App({
         masterRows,
         updates,
         contentMap,
+        offerings,
         mock
-      } = await loadAllData();
-      setUniversities(buildUniversities(masterRows, updates, contentMap));
+      } = await loadAllData(boot);
+      setUniversities(OfferingsLib.mergeOfferings(buildUniversities(masterRows, updates, contentMap), offerings || null, SEMESTER_CODE));
       setUsingMock(mock);
     } catch (e) {
       setError(e.message || String(e));
@@ -2569,9 +2607,10 @@ function App({
         break;
     }
     const recruiting = arr.filter(u => TermLib.isRecruiting(u, SEMESTER.code));
-    if (hideNotRecruiting) return recruiting;
-    const closed = arr.filter(u => !TermLib.isRecruiting(u, SEMESTER.code));
-    return [...recruiting, ...closed];
+    const pending = arr.filter(u => !TermLib.isRecruiting(u, SEMESTER.code) && !TermLib.isClosed(u, SEMESTER.code));
+    if (hideNotRecruiting) return [...recruiting, ...pending];
+    const closed = arr.filter(u => TermLib.isClosed(u, SEMESTER.code));
+    return [...recruiting, ...pending, ...closed];
   }, [filteredUniversities, sortBy, hideNotRecruiting]);
   const modalIdx = useMemo(() => {
     if (!selectedUniversity) return -1;
@@ -2644,7 +2683,8 @@ function App({
   }, [universities]);
   const stats = useMemo(() => ({
     total: universities.length,
-    totalQuota: universities.reduce((s, u) => s + u.quota, 0),
+    totalQuota: universities.reduce((s, u) => s + (u.quota || 0), 0),
+    quotaKnown: universities.some(u => typeof u.quota === 'number' && u.quota > 0),
     countries: new Set(universities.map(u => u.country)).size,
     americas: universities.filter(u => u.continent === 'Americas').length,
     asiaOceania: universities.filter(u => u.continent === 'Asia/Oceania').length,
@@ -2891,7 +2931,7 @@ function App({
     className: "hero__lede"
   }, IS_SEASONAL ? 'Short-term Summer and Winter programs at Yonsei OIA partner universities, separate from the regular semester exchange. Search by university or program name, and open a program for fees, scholarship, and eligibility details.' : '연세대학교 국제처가 운영하는 교환학생 프로그램에서 지원 가능한 해외 파트너 대학 명단입니다. 대륙·언어·학점·어학 요건으로 좁혀 검색하고, 관심 학교는 즐겨찾기에 담아 비교해 보세요.'), React.createElement("dl", {
     className: "hero__meta"
-  }, IS_SEASONAL ? seasonalConfig && seasonalConfig.is_live === false ? null : React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("dt", null, "Programs"), React.createElement("dd", null, programs.length)), React.createElement("div", null, React.createElement("dt", null, "Quota"), React.createElement("dd", null, programs.reduce((s, p) => s + (Number(p.quota) || 0), 0))), React.createElement("div", null, React.createElement("dt", null, "Countries"), React.createElement("dd", null, new Set(programs.map(p => p.country).filter(Boolean)).size))) : React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("dt", null, "Total"), React.createElement("dd", null, stats.total)), React.createElement("div", null, React.createElement("dt", null, "Quota"), React.createElement("dd", null, stats.totalQuota)), React.createElement("div", null, React.createElement("dt", null, "Countries"), React.createElement("dd", null, stats.countries)), React.createElement("div", null, React.createElement("dt", null, "Americas"), React.createElement("dd", null, stats.americas)), React.createElement("div", null, React.createElement("dt", null, "Asia/Oceania"), React.createElement("dd", null, stats.asiaOceania)), React.createElement("div", null, React.createElement("dt", null, "Europe"), React.createElement("dd", null, stats.europe)), React.createElement("div", null, React.createElement("dt", null, "English"), React.createElement("dd", null, stats.english)), React.createElement("div", null, React.createElement("dt", null, "Non-English"), React.createElement("dd", null, stats.nonEnglish)))))), React.createElement("div", {
+  }, IS_SEASONAL ? seasonalConfig && seasonalConfig.is_live === false ? null : React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("dt", null, "Programs"), React.createElement("dd", null, programs.length)), React.createElement("div", null, React.createElement("dt", null, "Quota"), React.createElement("dd", null, programs.reduce((s, p) => s + (Number(p.quota) || 0), 0))), React.createElement("div", null, React.createElement("dt", null, "Countries"), React.createElement("dd", null, new Set(programs.map(p => p.country).filter(Boolean)).size))) : React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("dt", null, "Total"), React.createElement("dd", null, stats.total)), React.createElement("div", null, React.createElement("dt", null, "Quota"), React.createElement("dd", null, stats.quotaKnown ? stats.totalQuota : 'TBA')), React.createElement("div", null, React.createElement("dt", null, "Countries"), React.createElement("dd", null, stats.countries)), React.createElement("div", null, React.createElement("dt", null, "Americas"), React.createElement("dd", null, stats.americas)), React.createElement("div", null, React.createElement("dt", null, "Asia/Oceania"), React.createElement("dd", null, stats.asiaOceania)), React.createElement("div", null, React.createElement("dt", null, "Europe"), React.createElement("dd", null, stats.europe)), React.createElement("div", null, React.createElement("dt", null, "English"), React.createElement("dd", null, stats.english)), React.createElement("div", null, React.createElement("dt", null, "Non-English"), React.createElement("dd", null, stats.nonEnglish)))))), React.createElement("div", {
     className: "notice-bar"
   }, React.createElement("div", {
     className: "notice-inner"
@@ -3383,7 +3423,7 @@ function UniversityCard({
 }) {
   const isEnglish = u.language1 === 'English';
   return React.createElement("div", {
-    className: `university-card ${isFavorited ? 'favorited' : ''} ${TermLib.isRecruiting(u, SEMESTER.code) ? '' : 'is-norecruit'}`
+    className: `university-card ${isFavorited ? 'favorited' : ''} ${TermLib.isClosed(u, SEMESTER.code) ? 'is-norecruit' : ''}`
   }, React.createElement("div", {
     className: "card-header"
   }, React.createElement("div", {
@@ -3413,9 +3453,13 @@ function UniversityCard({
   }, React.createElement("span", {
     className: "meta-icon",
     "aria-hidden": "true"
-  }, React.createElement(IconUsers, null)), TermLib.isRecruiting(u, SEMESTER.code) ? React.createElement(React.Fragment, null, u.quota, " ", u.quotaUnit ? `(${u.quotaUnit})` : '') : React.createElement("span", {
-    className: "yz-norecruit-badge"
-  }, "Not recruiting this term")), React.createElement("div", {
+  }, React.createElement(IconUsers, null)), (() => {
+    const s = slotsDisplay(u, 'Not recruiting this term');
+    if (s.kind === 'quota') return React.createElement(React.Fragment, null, u.quota, " ", u.quotaUnit ? `(${u.quotaUnit})` : '');
+    return React.createElement("span", {
+      className: s.kind === 'pending' ? 'yz-pending-badge' : 'yz-norecruit-badge'
+    }, s.label);
+  })()), React.createElement("div", {
     className: "meta-item"
   }, React.createElement("span", {
     className: "meta-icon",
@@ -4007,7 +4051,7 @@ function DetailModal({
   const credit = u.content && u.content.cover_image_credit;
   const isLogo = !!cover && u.content.cover_image_kind === 'logo';
   const recruiting = TermLib.isRecruiting(u, SEMESTER.code);
-  const slotsText = recruiting ? `${u.quota}${u.quotaUnit ? ' ' + u.quotaUnit : ''}` : `Not offered for ${SEMESTER.full}`;
+  const slotsText = slotsDisplay(u, `Not offered for ${SEMESTER.full}`).label;
   const termRows = [{
     season: 'Fall',
     parts: [u.fallOneSemester && '1 sem', u.fallCalendarYear && '1 yr'].filter(Boolean)
@@ -4059,7 +4103,9 @@ function DetailModal({
     className: "yz-meta"
   }, React.createElement("div", {
     className: "yz-meta-stat"
-  }, React.createElement("dt", null, "Slots"), React.createElement("dd", null, slotsText)), React.createElement("div", {
+  }, React.createElement("dt", null, "Slots"), React.createElement("dd", null, slotsText, u.termNote && React.createElement("span", {
+    className: "yz-term-note"
+  }, u.termNote))), React.createElement("div", {
     className: "yz-meta-stat"
   }, React.createElement("dt", null, "Language"), React.createElement("dd", null, [u.language1, u.language2].filter(Boolean).join(' · ') || '—')), React.createElement("div", {
     className: "yz-meta-terms"
@@ -5075,9 +5121,10 @@ function ApplyNotRecruiting({
   u
 }) {
   const school = u.name.split(' - ')[0];
-  const notOffered = u.quota > 0 && !TermLib.offersTerm(u, SEMESTER.code);
-  const title = notOffered ? `${school} does not offer a ${SEMESTER.full} exchange intake` : `${school} is not currently accepting exchange applications for ${SEMESTER.full}`;
-  const text = notOffered ? `This university recruits exchange students only in the other semester, not ${SEMESTER.full}. Its program information remains available in the other tabs.` : "This university has no exchange slots in the current term. Its program information remains available in the other tabs. Recruitment availability can change each term — check this dashboard again, or see the factsheet for the university's typical intake pattern.";
+  const pending = !TermLib.isClosed(u, SEMESTER.code);
+  const otherRound = u.roundStatus === 'other_round' || u.roundStatus === 'open' && !TermLib.offersTerm(u, SEMESTER.code) || !u.roundStatus && u.quota > 0 && !TermLib.offersTerm(u, SEMESTER.code);
+  const title = pending ? `${school}: ${SEMESTER.full} exchange slots are being confirmed` : otherRound ? `${school} does not offer a ${SEMESTER.full} exchange intake` : `${school} is not currently accepting exchange applications for ${SEMESTER.full}`;
+  const text = pending ? `OIA is confirming this university's ${SEMESTER.full} intake with the partner. Its program information remains available in the other tabs. Check this page again before the application period.` : otherRound ? `This university recruits exchange students only in the other semester, not ${SEMESTER.full}. Its program information remains available in the other tabs.` : "This university has no exchange slots in the current term. Its program information remains available in the other tabs. Recruitment availability can change each term — check this dashboard again, or see the factsheet for the university's typical intake pattern.";
   return React.createElement(React.Fragment, null, React.createElement("div", {
     className: "yz-sect"
   }, React.createElement("div", {

@@ -43,6 +43,8 @@
          them out of <head> cuts ~440KB gzip of parser-blocking JS on first load. -->
     <!-- Pure term/deadline logic (unit-tested in 2027S/tests/term.test.js) -->
     <script src="/lib/term.js"></script>
+    <!-- Per-term offerings merge (unit-tested in 2027S/tests/offerings.test.js) -->
+    <script src="/lib/offerings.js"></script>
     <!-- Pure seasonal (summer/winter) helpers (unit-tested in 2027S/tests/seasonal.test.js) -->
     <script src="/lib/seasonal.js"></script>
     <script src="/lib/campus_map.js"></script>
@@ -1325,6 +1327,12 @@
     background:var(--bg-soft); border:1px solid var(--line-strong);
     padding:3px 9px; border-radius:999px; margin-left:8px; vertical-align:middle; }
 .university-card.is-norecruit { opacity:0.82; }
+/* Being-confirmed badge: unknown is not unavailable, so no dimming and brand tone */
+.yz-pending-badge { display:inline-block; font-size:10px; font-weight:700;
+    letter-spacing:0.06em; text-transform:uppercase; color:var(--brand);
+    background:var(--brand-soft); border:1px solid #c9d6e8;
+    padding:3px 9px; border-radius:999px; margin-left:8px; vertical-align:middle; }
+.yz-term-note { display:block; font-size:12px; font-weight:400; color:var(--ink-muted); margin-top:2px; }
     </style>
 </head>
 <body>
@@ -1335,7 +1343,7 @@
     (function (root) {
       var NEW_UPDATED_WINDOW_DAYS = 60;
       var FIELD_LABELS = {
-        quota: 'Quota', quota_unit: 'Quota unit',
+        quota: 'Quota', quota_unit: 'Quota unit', round_status: 'Recruiting status',
         accepts_undergrad: 'Open to Undergraduate', accepts_grad: 'Open to Graduate',
         gpa_required: 'GPA Required', toefl_total: 'TOEFL iBT',
         toefl_subscores: 'TOEFL subscores',
@@ -1478,12 +1486,10 @@
                 _APPLICATION_GUIDE,
               ];
 
-        const MASTER_JSON_URL = IS_LOCAL_DEV
-            ? '/data/universities-data.json'
-            : `${DATA_RAW}/universities-data.json`;
-        const UPDATES_JSON_URL = IS_LOCAL_DEV
-            ? '/data/universities-updates.json'
-            : `${DATA_RAW}/universities-updates.json`;
+        // 학기 데이터 위치(마스터·updates·학기 공개표)는 모드에 따라 OfferingsLib.dataUrls가 정한다.
+        //   현재·미리보기 → DATA_BASE/universities-*.json + terms/<학기>.json
+        //   보관         → DATA_BASE/archive/<학기>/ (27S는 학기 공개표 없음, 마스터 quota 사용)
+        const DATA_BASE = IS_LOCAL_DEV ? '/data' : DATA_RAW;
 
         // =========================================================================
         // Mock data (시트 URL 비어있을 때만 사용)
@@ -2089,15 +2095,29 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             return { masterRows, updates, contentMap };
         }
 
-        async function loadAllData() {
+        // The term offerings file may legitimately be missing (term not seeded yet,
+        // first build after the switch): every school then shows "Being confirmed".
+        async function fetchOfferingsOrNull(url) {
+            if (!url) return null;
+            try {
+                return await fetchJson(url);
+            } catch (e) {
+                console.warn('[term] offerings file unavailable; schools show "Being confirmed":', e.message);
+                return null;
+            }
+        }
+
+        async function loadAllData(boot) {
             // Priority 1: JSON (Notion pipeline)
-            if (MASTER_JSON_URL && UPDATES_JSON_URL) {
-                const [masterJson, updatesJson] = await Promise.all([
-                    fetchJson(MASTER_JSON_URL),
-                    fetchJson(UPDATES_JSON_URL),
+            if (DATA_BASE) {
+                const urls = OfferingsLib.dataUrls((boot && boot.mode) || 'current', SEMESTER_CODE, DATA_BASE);
+                const [masterJson, updatesJson, offerings] = await Promise.all([
+                    fetchJson(urls.master),
+                    fetchJson(urls.updates),
+                    fetchOfferingsOrNull(urls.terms),
                 ]);
                 const { masterRows, updates, contentMap } = normalizeJsonPayloads(masterJson, updatesJson);
-                return { masterRows, updates, contentMap, mock: false, source: 'json' };
+                return { masterRows, updates, contentMap, offerings, mock: false, source: 'json' };
             }
             // Fallback: mock
             return {
@@ -2131,6 +2151,19 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         // index shifts whenever the upstream feed reorders or inserts schools,
         // which would silently re-point saved stars at the wrong universities.
         const favKey = (u) => u.slug || u.name;
+
+        // Slots line for card and detail, from the term offerings table (27S: master quota).
+        //   kind 'quota'   -> label is the number (+ unit)
+        //   kind 'pending' -> being confirmed (tbd, or open with the quota not in yet)
+        //   kind 'closed'  -> a definite no this term; closedFallback is the 27S wording
+        function slotsDisplay(u, closedFallback) {
+            const { badge } = OfferingsLib.statusLabel(u, SEMESTER.code);
+            if (TermLib.isRecruiting(u, SEMESTER.code) && !badge) {
+                return { kind: 'quota', label: `${u.quota}${u.quotaUnit ? ' ' + u.quotaUnit : ''}` };
+            }
+            if (!TermLib.isClosed(u, SEMESTER.code)) return { kind: 'pending', label: badge || 'Being confirmed' };
+            return { kind: 'closed', label: badge || (u.roundStatus ? `Not offered for ${SEMESTER.full}` : closedFallback) };
+        }
 
         // Diacritic-insensitive text for search — "tubingen" must find "Tübingen",
         // "universite" must find "Université ...". NFD splits base char + accent,
@@ -2418,8 +2451,9 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         setPrograms(progs);
                         return;
                     }
-                    const { masterRows, updates, contentMap, mock } = await loadAllData();
-                    setUniversities(buildUniversities(masterRows, updates, contentMap));
+                    const { masterRows, updates, contentMap, offerings, mock } = await loadAllData(boot);
+                    setUniversities(OfferingsLib.mergeOfferings(
+                        buildUniversities(masterRows, updates, contentMap), offerings || null, SEMESTER_CODE));
                     setUsingMock(mock);
                 } catch (e) {
                     setError(e.message || String(e));
@@ -2522,12 +2556,15 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     case 'gpa-desc':   arr.sort((a,b)=>(b.gpaRequired??0)-(a.gpaRequired??0)); break;
                     default: break;
                 }
-                // Keep schools recruiting THIS term first; non-recruiting fall to the
-                // bottom while preserving the chosen sort within each group (stable).
+                // Keep schools recruiting THIS term first, then those still being
+                // confirmed (unknown is not unavailable), then definite no's, preserving
+                // the chosen sort within each group (stable). "Hide Not Recruiting"
+                // hides only the definite no's.
                 const recruiting = arr.filter(u => TermLib.isRecruiting(u, SEMESTER.code));
-                if (hideNotRecruiting) return recruiting;
-                const closed = arr.filter(u => !TermLib.isRecruiting(u, SEMESTER.code));
-                return [...recruiting, ...closed];
+                const pending = arr.filter(u => !TermLib.isRecruiting(u, SEMESTER.code) && !TermLib.isClosed(u, SEMESTER.code));
+                if (hideNotRecruiting) return [...recruiting, ...pending];
+                const closed = arr.filter(u => TermLib.isClosed(u, SEMESTER.code));
+                return [...recruiting, ...pending, ...closed];
             }, [filteredUniversities, sortBy, hideNotRecruiting]);
 
             // ---- modal navigation (T1-B) -------------------------------------------
@@ -2610,7 +2647,9 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             // count is communicated by "Found n universities" instead.
             const stats = useMemo(() => ({
                 total: universities.length,
-                totalQuota: universities.reduce((s,u)=>s+u.quota, 0),
+                totalQuota: universities.reduce((s,u)=>s+(u.quota||0), 0),
+                // Per-term table with no quota entered yet -> show TBA, not a misleading 0.
+                quotaKnown: universities.some(u => typeof u.quota === 'number' && u.quota > 0),
                 countries: new Set(universities.map(u=>u.country)).size,
                 americas:   universities.filter(u => u.continent === 'Americas').length,
                 asiaOceania:universities.filter(u => u.continent === 'Asia/Oceania').length,
@@ -2910,7 +2949,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                 ) : (
                                     <>
                                         <div><dt>Total</dt><dd>{stats.total}</dd></div>
-                                        <div><dt>Quota</dt><dd>{stats.totalQuota}</dd></div>
+                                        <div><dt>Quota</dt><dd>{stats.quotaKnown ? stats.totalQuota : 'TBA'}</dd></div>
                                         <div><dt>Countries</dt><dd>{stats.countries}</dd></div>
                                         <div><dt>Americas</dt><dd>{stats.americas}</dd></div>
                                         <div><dt>Asia/Oceania</dt><dd>{stats.asiaOceania}</dd></div>
@@ -3364,7 +3403,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         function UniversityCard({ u, isFavorited, onToggleFavorite, onOpenDetail }) {
             const isEnglish = u.language1 === 'English';
             return (
-                <div className={`university-card ${isFavorited?'favorited':''} ${TermLib.isRecruiting(u, SEMESTER.code)?'':'is-norecruit'}`}>
+                <div className={`university-card ${isFavorited?'favorited':''} ${TermLib.isClosed(u, SEMESTER.code)?'is-norecruit':''}`}>
                     <div className="card-header">
                         <div className="university-name">
                             {u.name}
@@ -3392,9 +3431,11 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         </div>
                         <div className="meta-item">
                             <span className="meta-icon" aria-hidden="true"><IconUsers /></span>
-                            {TermLib.isRecruiting(u, SEMESTER.code)
-                                ? <>{u.quota} {u.quotaUnit ? `(${u.quotaUnit})` : ''}</>
-                                : <span className="yz-norecruit-badge">Not recruiting this term</span>}
+                            {(() => {
+                                const s = slotsDisplay(u, 'Not recruiting this term');
+                                if (s.kind === 'quota') return <>{u.quota} {u.quotaUnit ? `(${u.quotaUnit})` : ''}</>;
+                                return <span className={s.kind === 'pending' ? 'yz-pending-badge' : 'yz-norecruit-badge'}>{s.label}</span>;
+                            })()}
                         </div>
                         <div className="meta-item">
                             <span className="meta-icon" aria-hidden="true"><IconMessage /></span>
@@ -3700,9 +3741,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const credit = u.content && u.content.cover_image_credit;
             const isLogo = !!cover && (u.content.cover_image_kind === 'logo');
             const recruiting = TermLib.isRecruiting(u, SEMESTER.code);
-            const slotsText = recruiting
-                ? `${u.quota}${u.quotaUnit ? ' ' + u.quotaUnit : ''}`
-                : `Not offered for ${SEMESTER.full}`;
+            const slotsText = slotsDisplay(u, `Not offered for ${SEMESTER.full}`).label;
             // Exchange terms: per season, which durations are offered (1 sem / 1 yr).
             const termRows = [
                 { season: 'Fall',   parts: [u.fallOneSemester && '1 sem', u.fallCalendarYear && '1 yr'].filter(Boolean) },
@@ -3739,7 +3778,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         </div>
 
                         <dl className="yz-meta">
-                            <div className="yz-meta-stat"><dt>Slots</dt><dd>{slotsText}</dd></div>
+                            <div className="yz-meta-stat"><dt>Slots</dt><dd>{slotsText}{u.termNote && <span className="yz-term-note">{u.termNote}</span>}</dd></div>
                             <div className="yz-meta-stat"><dt>Language</dt><dd>{[u.language1,u.language2].filter(Boolean).join(' · ') || '—'}</dd></div>
                             <div className="yz-meta-terms">
                                 <dt>Exchange terms</dt>
@@ -4544,13 +4583,21 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const school = u.name.split(' - ')[0];
             // "does not offer" only when it has general slots but no active-term intake;
             // quota==0 (incl. unfilled-flag rows) keeps the generic "not accepting" copy.
-            const notOffered = u.quota > 0 && !TermLib.offersTerm(u, SEMESTER.code);
-            const title = notOffered
-                ? `${school} does not offer a ${SEMESTER.full} exchange intake`
-                : `${school} is not currently accepting exchange applications for ${SEMESTER.full}`;
-            const text = notOffered
-                ? `This university recruits exchange students only in the other semester, not ${SEMESTER.full}. Its program information remains available in the other tabs.`
-                : "This university has no exchange slots in the current term. Its program information remains available in the other tabs. Recruitment availability can change each term — check this dashboard again, or see the factsheet for the university's typical intake pattern.";
+            // Per-term table (27F on): 'tbd' = still being confirmed with the partner, not a no.
+            const pending = !TermLib.isClosed(u, SEMESTER.code);
+            const otherRound = u.roundStatus === 'other_round'
+                || (u.roundStatus === 'open' && !TermLib.offersTerm(u, SEMESTER.code))
+                || (!u.roundStatus && u.quota > 0 && !TermLib.offersTerm(u, SEMESTER.code));
+            const title = pending
+                ? `${school}: ${SEMESTER.full} exchange slots are being confirmed`
+                : otherRound
+                    ? `${school} does not offer a ${SEMESTER.full} exchange intake`
+                    : `${school} is not currently accepting exchange applications for ${SEMESTER.full}`;
+            const text = pending
+                ? `OIA is confirming this university's ${SEMESTER.full} intake with the partner. Its program information remains available in the other tabs. Check this page again before the application period.`
+                : otherRound
+                    ? `This university recruits exchange students only in the other semester, not ${SEMESTER.full}. Its program information remains available in the other tabs.`
+                    : "This university has no exchange slots in the current term. Its program information remains available in the other tabs. Recruitment availability can change each term — check this dashboard again, or see the factsheet for the university's typical intake pattern.";
             return (
                 <>
                     <div className="yz-sect">

@@ -55,11 +55,20 @@
             : !!(u.fallOneSemester || u.fallCalendarYear);
     }
 
-    // Recruiting this term = offers the term AND has slots. quota is normally a
-    // parsed number (0 = no slots); tolerate strings so callers cannot break.
+    // Recruiting this term = offers the term AND (per-term table) round_status is
+    // 'open' -- quota may still be blank -- or (27S legacy, no roundStatus) has
+    // slots. quota is normally a parsed number (0 = no slots); tolerate strings.
     function isRecruiting(u, code) {
+        if (u.roundStatus) return u.roundStatus === 'open' && offersTerm(u, code);
         const q = typeof u.quota === 'number' ? u.quota : parseFloat(u.quota);
         return offersTerm(u, code) && !isNaN(q) && q > 0;
+    }
+
+    // A definite "no" for this term. 'tbd' is not closed: unknown is not
+    // unavailable, so a school being confirmed is neither dimmed nor hidden.
+    function isClosed(u, code) {
+        if (u.roundStatus === 'tbd') return false;
+        return !isRecruiting(u, code);
     }
 
     // The semester/length filter options to show for the active term. Only the
@@ -138,7 +147,7 @@
     }
 
     const TermLib = { parseSemester, deadlineYear, orientationLabel,
-                      activeDeadlineFields, formatDeadline, offersTerm, isRecruiting,
+                      activeDeadlineFields, formatDeadline, offersTerm, isRecruiting, isClosed,
                       semesterOptions, codeFromYmd, codeForDate,
                       PRODUCTION_HOSTS, codeFromPath, pageMode, redirectUrl };
 
