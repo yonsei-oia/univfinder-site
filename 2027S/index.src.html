@@ -1423,7 +1423,7 @@
         // 데이터 소스 — 우선순위: JSON → CSV → mock
         //
         // [JSON 모드] 노션 → sync_from_notion.py → JSON 파이프라인의 산출물.
-        //   - 로컬 dev (localhost): '../data/...' 상대 경로 — 같은 폴더 위계 가정
+        //   - 로컬 dev (localhost): '/data/...' — tools/dev-server.cjs가 data 폴더를 /data/에 띄운다
         //   - 운영 (Netlify): GitHub raw URL (yonsei-oia/univfinder-data main)
         //     백오피스(private)에서 매일 자동 미러링되는 public data repo.
         // [mock 모드] JSON URL이 빈 문자열이면 로컬 미리보기.
@@ -1434,10 +1434,10 @@
         // 계절학기 모드 — /seasonal/ 경로에서만 계절 데이터 로드. 정규 초기 로딩 무영향.
         const IS_SEASONAL = SeasonalLib.isSeasonalPath(window.location.pathname);
         const SEASONAL_URL = IS_LOCAL_DEV
-            ? '../../20-univ-finder/data/seasonal-data.json'
+            ? '/data/seasonal-data.json'
             : `${DATA_RAW}/seasonal-data.json`;
         const SEASONAL_UPDATES_URL = IS_LOCAL_DEV
-            ? '../../20-univ-finder/data/seasonal-updates.json'
+            ? '/data/seasonal-updates.json'
             : `${DATA_RAW}/seasonal-updates.json`;
 
         // Visit counter (GAS web app, ysoia@ — backoffice repo visit-counter-gas/).
@@ -1463,10 +1463,10 @@
               ];
 
         const MASTER_JSON_URL = IS_LOCAL_DEV
-            ? '../data/universities-data.json'
+            ? '/data/universities-data.json'
             : `${DATA_RAW}/universities-data.json`;
         const UPDATES_JSON_URL = IS_LOCAL_DEV
-            ? '../data/universities-updates.json'
+            ? '/data/universities-updates.json'
             : `${DATA_RAW}/universities-updates.json`;
 
         // =========================================================================
