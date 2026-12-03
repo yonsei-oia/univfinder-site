@@ -22,3 +22,14 @@ test('hashForSlug builds the hash; empty slug -> empty', () => {
     assert.strictEqual(HashRoute.hashForSlug('vrije-universiteit-amsterdam'), '#/vrije-universiteit-amsterdam');
     assert.strictEqual(HashRoute.hashForSlug(''), '');
 });
+
+// state -> URL sync must not wipe an incoming #/slug before the data arrives,
+// or every shared deep link (and the term redirect's kept hash) is lost.
+test('hashSyncAction keeps an incoming deep link until data has loaded', () => {
+    assert.strictEqual(HashRoute.hashSyncAction(null, '#/nanzan-university', false), 'none');
+    assert.strictEqual(HashRoute.hashSyncAction(null, '#/nanzan-university', true), 'clear');
+    assert.strictEqual(HashRoute.hashSyncAction('nanzan-university', '#/nanzan-university', true), 'none');
+    assert.strictEqual(HashRoute.hashSyncAction('nanzan-university', '', true), 'set');
+    assert.strictEqual(HashRoute.hashSyncAction(null, '', true), 'none');
+    assert.strictEqual(HashRoute.hashSyncAction(null, '#/', true), 'none');
+});

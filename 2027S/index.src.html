@@ -307,6 +307,18 @@
         .seasonal-badge--esp { background: var(--brand-soft); color: var(--brand); }
         .seasonal-badge--vsp { background: var(--brand); color: #fff; }
 
+        /* Term banner (archived / preview path) */
+        .term-banner {
+            background: var(--brand-soft);
+            border-bottom: 1px solid #c9d6e8;
+            padding: 10px 20px;
+            font-size: 13px;
+            line-height: 1.5;
+            color: var(--brand);
+        }
+        .term-banner__inner { max-width: 1400px; margin: 0 auto; }
+        .term-banner a { color: var(--brand); font-weight: 600; text-decoration: underline; }
+
         /* Notice */
         .notice-bar {
             background: #fff9e6;
@@ -1390,8 +1402,12 @@
         // =========================================================================
         // 학기 설정 — 평상시 KST 날짜로 자동 계산(6/15·12/15 flip). 필요 시 한 줄로 고정.
         // =========================================================================
-        const SEMESTER_OVERRIDE = '';   // '' = 자동; 예: '27F' 로 고정(테스트/비상)
-        const SEMESTER_CODE = SEMESTER_OVERRIDE || TermLib.codeForDate(new Date());
+        // 학기는 경로(/27F/)에서 읽는다. 경로에 학기가 없으면(/, /seasonal/) 날짜 규칙.
+        // 모드(현재·미리보기·보관·이동)는 맨 아래 부트에서 meta.json으로 정한다.
+        const SEMESTER_OVERRIDE = '';   // '' = 자동; 예: '27F' 로 고정(테스트/비상). 고정하면 meta.json을 보지 않는다
+        const SEMESTER_CODE = SEMESTER_OVERRIDE
+            || TermLib.codeFromPath(window.location.pathname)
+            || TermLib.codeForDate(new Date());
         // Per-term browser-storage namespace — advances automatically with the term.
         const TERM_SK = SEMESTER_CODE + '_';
 
@@ -2257,7 +2273,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         // =========================================================================
         // App
         // =========================================================================
-        function App() {
+        function App({ boot }) {
             const [universities, setUniversities] = useState([]);
             const [loading, setLoading]   = useState(true);
             const [error, setError]       = useState(null);
@@ -2448,14 +2464,15 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 return () => window.removeEventListener('hashchange', applyHash);
             }, [applyHash]);
 
-            // state -> URL: mirror the open school into the hash; clear it when closed
+            // state -> URL: mirror the open school into the hash; clear it when closed.
+            // Before the data loads, an incoming #/slug is left for applyHash. Runs on
+            // selection changes only (not on data load, which would clear the hash in
+            // the same commit applyHash schedules the selection).
             useEffect(() => {
-                if (selectedUniversity) {
-                    const target = HashRoute.hashForSlug(selectedUniversity.slug);
-                    if (window.location.hash !== target) window.location.hash = target;
-                } else if (window.location.hash && window.location.hash !== '#/') {
-                    history.replaceState(null, '', window.location.pathname + window.location.search);
-                }
+                const slug = selectedUniversity ? selectedUniversity.slug : null;
+                const action = HashRoute.hashSyncAction(slug, window.location.hash, universities.length > 0);
+                if (action === 'set') window.location.hash = HashRoute.hashForSlug(slug);
+                else if (action === 'clear') history.replaceState(null, '', window.location.pathname + window.location.search);
             }, [selectedUniversity]);
 
             // ---- validation warnings (computed values, NOT setState in useMemo) -----
@@ -2830,6 +2847,23 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             </a>
                         </div>
                     </header>
+
+                    {boot && boot.mode === 'archived' && boot.meta && (
+                        <div className="term-banner" role="status">
+                            <div className="term-banner__inner">
+                                Archived: {SEMESTER.full} round (selection closed). For the current round, go to{' '}
+                                {/* 같은 사이트 안 학기 이동이라 새 창 규칙의 예외 (스펙 §5.3) */}
+                                <a href={`/${boot.meta.current_term}/`}>{semesterCodeToFullName(boot.meta.current_term)}</a>.
+                            </div>
+                        </div>
+                    )}
+                    {boot && boot.mode === 'preview' && (
+                        <div className="term-banner" role="status">
+                            <div className="term-banner__inner">
+                                Preview: {SEMESTER.full} data is still being confirmed.
+                            </div>
+                        </div>
+                    )}
 
                     <section className="hero" aria-labelledby="page-title">
                         <div className="hero__inner">
@@ -4697,7 +4731,43 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             );
         }
 
-        ReactDOM.render(<App />, document.getElementById('root'));
+        // =========================================================================
+        // 부트 — meta.json(노션 `학기` DB에서 빌드)으로 이 경로의 모드를 정한 뒤 렌더한다.
+        //   현재·미리보기·보관 → 렌더, 이동 → /<current_term>/ + 원래 #/slug 로 replace.
+        //   /seasonal/ 과 SEMESTER_OVERRIDE 는 meta를 보지 않는다(기존 동작).
+        //   meta.json을 5초 안에 못 받으면 날짜 규칙으로 현재 모드(비상 대비, 스펙 §5.3).
+        // =========================================================================
+        const META_URL = IS_LOCAL_DEV ? '/data/meta.json' : `${DATA_RAW}/meta.json`;
+
+        async function loadMeta() {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 5000);
+            try {
+                const res = await fetch(META_URL, { cache: 'no-store', signal: ctrl.signal });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return await res.json();
+            } catch (e) {
+                console.warn('[term] meta.json unavailable; using the date rule:', e.message);
+                return null;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        async function bootTerm() {
+            if (IS_SEASONAL || SEMESTER_OVERRIDE) return { mode: 'current', meta: null };
+            const meta = await loadMeta();
+            const pathCode = TermLib.codeFromPath(window.location.pathname);
+            return { ...TermLib.pageMode(pathCode, meta, window.location.hostname), meta };
+        }
+
+        bootTerm().then((boot) => {
+            if (boot.mode === 'redirect') {
+                window.location.replace(TermLib.redirectUrl(boot.target, window.location.hash, window.location.search));
+                return;
+            }
+            ReactDOM.render(<App boot={boot} />, document.getElementById('root'));
+        });
     </script>
 </body>
 </html>

@@ -12,7 +12,18 @@
         return slug ? '#/' + slug : '';
     }
 
-    var HashRoute = { slugFromHash: slugFromHash, hashForSlug: hashForSlug };
+    // What the state -> URL effect should do with the hash.
+    //   selectedSlug - slug of the open school, or null
+    //   loaded       - universities have arrived (before that, an incoming
+    //                  #/slug is still waiting to be applied: leave it alone)
+    // -> 'set' | 'clear' | 'none'
+    function hashSyncAction(selectedSlug, hash, loaded) {
+        if (selectedSlug) return hash === hashForSlug(selectedSlug) ? 'none' : 'set';
+        if (!loaded || !hash || hash === '#/') return 'none';
+        return 'clear';
+    }
+
+    var HashRoute = { slugFromHash: slugFromHash, hashForSlug: hashForSlug, hashSyncAction: hashSyncAction };
     if (typeof module !== 'undefined' && module.exports) module.exports = HashRoute;
     global.HashRoute = HashRoute;
 })(typeof window !== 'undefined' ? window : globalThis);

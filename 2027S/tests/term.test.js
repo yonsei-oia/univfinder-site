@@ -81,3 +81,35 @@ test('codeForDate: reads the date in KST, not UTC', () => {
     // 2026-06-14T10:00:00Z == 2026-06-14 19:00 KST -> not yet flipped -> 26F.
     assert.strictEqual(TermLib.codeForDate(new Date('2026-06-14T10:00:00Z')), '26F');
 });
+
+// ---- term from URL path, page mode from meta.json (spec §5.3) -------------
+const META = { current_term: '27F', upcoming_terms: ['28S'], archived_terms: ['27S'] };
+
+test('codeFromPath reads the first path segment as a term code', () => {
+    assert.strictEqual(TermLib.codeFromPath('/27F/'), '27F');
+    assert.strictEqual(TermLib.codeFromPath('/27Su'), '27Su');
+    assert.strictEqual(TermLib.codeFromPath('/27S/index.html'), '27S');
+    assert.strictEqual(TermLib.codeFromPath('/seasonal/'), null);
+    assert.strictEqual(TermLib.codeFromPath('/2027F/'), null);
+    assert.strictEqual(TermLib.codeFromPath('/'), null);
+});
+
+test('pageMode follows the meta.json table', () => {
+    assert.deepStrictEqual(TermLib.pageMode('27F', META, 'oiaunivfinder.netlify.app'), { mode: 'current' });
+    assert.deepStrictEqual(TermLib.pageMode('27S', META, 'oiaunivfinder.netlify.app'), { mode: 'archived' });
+    assert.deepStrictEqual(TermLib.pageMode('28S', META, 'oiaunivfinder.netlify.app'), { mode: 'redirect', target: '27F' });
+    assert.deepStrictEqual(TermLib.pageMode('28S', META, 'deploy-preview-3--oiaunivfinder.netlify.app'), { mode: 'preview' });
+    assert.deepStrictEqual(TermLib.pageMode('28S', META, 'localhost'), { mode: 'preview' });
+    assert.deepStrictEqual(TermLib.pageMode(null, META, 'oiaunivfinder.netlify.app'), { mode: 'redirect', target: '27F' });
+    assert.deepStrictEqual(TermLib.pageMode('26F', META, 'localhost'), { mode: 'redirect', target: '27F' });
+});
+
+test('pageMode without meta.json falls back to current (date rule picks the term)', () => {
+    assert.deepStrictEqual(TermLib.pageMode('27S', null, 'oiaunivfinder.netlify.app'), { mode: 'current' });
+    assert.deepStrictEqual(TermLib.pageMode(null, null, 'oiaunivfinder.netlify.app'), { mode: 'current' });
+});
+
+test('redirectUrl keeps the deep-link hash and query', () => {
+    assert.strictEqual(TermLib.redirectUrl('27F', '#/university-of-toronto', ''), '/27F/#/university-of-toronto');
+    assert.strictEqual(TermLib.redirectUrl('27F', '', '?utm=x'), '/27F/?utm=x');
+});

@@ -101,9 +101,46 @@
         return codeFromYmd(parts[0], parts[1], parts[2]);
     }
 
+    // ---- Term from the URL path, page mode from meta.json (spec §5.3) --------
+    // The site serves every term from one bundle: /27F/, /27S/ ... The backoffice
+    // build writes meta.json ({ current_term, upcoming_terms, archived_terms })
+    // from the Notion `학기` DB, so switching terms needs no code change.
+
+    // Hosts where an upcoming term must not be shown to students yet. Deploy
+    // previews and localhost open it with a Preview banner instead.
+    const PRODUCTION_HOSTS = ['oiaunivfinder.netlify.app'];
+
+    // '/27F/' -> '27F'; '/seasonal/', '/2027F/', '/' -> null
+    function codeFromPath(pathname) {
+        const m = String(pathname || '').match(/^\/(\d{2}(?:F|S|Su|W))(\/|$)/);
+        return m ? m[1] : null;
+    }
+
+    // -> { mode: 'current' | 'preview' | 'archived' | 'redirect', target? }
+    // meta null (meta.json unreachable): 'current', and the caller picks the
+    // term by the date rule, as before this feature.
+    function pageMode(code, meta, hostname) {
+        if (!meta || !meta.current_term) return { mode: 'current' };
+        const current = meta.current_term;
+        const toCurrent = { mode: 'redirect', target: current };
+        if (!code) return toCurrent;
+        if (code === current) return { mode: 'current' };
+        if ((meta.upcoming_terms || []).includes(code)) {
+            return PRODUCTION_HOSTS.includes(hostname) ? toCurrent : { mode: 'preview' };
+        }
+        if ((meta.archived_terms || []).includes(code)) return { mode: 'archived' };
+        return toCurrent;
+    }
+
+    // Where a redirect lands; the #/slug deep link and any query survive.
+    function redirectUrl(target, hash, search) {
+        return '/' + target + '/' + (search || '') + (hash || '');
+    }
+
     const TermLib = { parseSemester, deadlineYear, orientationLabel,
                       activeDeadlineFields, formatDeadline, offersTerm, isRecruiting,
-                      semesterOptions, codeFromYmd, codeForDate };
+                      semesterOptions, codeFromYmd, codeForDate,
+                      PRODUCTION_HOSTS, codeFromPath, pageMode, redirectUrl };
 
     if (typeof module !== 'undefined' && module.exports) module.exports = TermLib;
     global.TermLib = TermLib;
