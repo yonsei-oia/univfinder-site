@@ -1361,9 +1361,21 @@
         spring_nomination_deadline: 'Spring nomination deadline',
         spring_application_deadline: 'Spring application deadline',
         scholarship: 'Scholarship',
+        toefl_new_overall: 'Revised TOEFL overall', toefl_new_reading: 'Revised TOEFL reading',
+        toefl_new_listening: 'Revised TOEFL listening', toefl_new_speaking: 'Revised TOEFL speaking',
+        toefl_new_writing: 'Revised TOEFL writing', major_restriction: 'Majors',
+      };
+      // Stored values -> the wording students see elsewhere on the page
+      // (major: the Majors filter labels; round_status: the status badges).
+      var VALUE_LABELS = {
+        major_restriction: { 'Open': 'Open to all majors', 'Restricted': 'Some fields restricted',
+                             'Specific majors only': 'Specific majors only' },
+        round_status: { open: 'Recruiting', tbd: 'Being confirmed',
+                        not_offered: 'Not offered this term', other_round: 'Other round only' },
       };
       function valueFmt(field, v) {
         if (v === null || v === undefined || v === '') return '—';
+        if (VALUE_LABELS[field] && VALUE_LABELS[field][v]) return VALUE_LABELS[field][v];
         if (field === 'scholarship') return v === 'Y' ? 'Available' : (v === 'N' ? 'Not available' : String(v));
         if (v === 'Y') return 'Yes';
         if (v === 'N') return 'No';
@@ -2207,7 +2219,7 @@ async function loadAllData(boot) {
 }
 function buildUniversities(masterRows, updates, contentMap = {}) {
   const updatesBySlug = new Map();
-  for (const e of updates || []) {
+  for (const e of OfferingsLib.filterTermUpdates(updates || [], SEMESTER_CODE)) {
     if (!updatesBySlug.has(e.slug)) updatesBySlug.set(e.slug, []);
     updatesBySlug.get(e.slug).push(e);
   }
@@ -2218,25 +2230,7 @@ const isEnglishOffered = u => u.language1 === 'English';
 const isNonEnglishOffered = u => !!u.language2;
 const isUIC = u => /UIC Exclusive/i.test(u.name);
 const favKey = u => u.slug || u.name;
-function slotsDisplay(u, closedFallback) {
-  const {
-    badge
-  } = OfferingsLib.statusLabel(u, SEMESTER.code);
-  if (TermLib.isRecruiting(u, SEMESTER.code) && !badge) {
-    return {
-      kind: 'quota',
-      label: `${u.quota}${u.quotaUnit ? ' ' + u.quotaUnit : ''}`
-    };
-  }
-  if (!TermLib.isClosed(u, SEMESTER.code)) return {
-    kind: 'pending',
-    label: badge || 'Being confirmed'
-  };
-  return {
-    kind: 'closed',
-    label: badge || (u.roundStatus ? `Not offered for ${SEMESTER.full}` : closedFallback)
-  };
-}
+const slotsDisplay = (u, closedFallback) => OfferingsLib.slotsDisplay(u, SEMESTER.code, closedFallback);
 const searchNorm = RequirementsLib.searchNorm;
 const REVISED_TOEFL_KEYS = {
   overall: 'toeflRevOverall',
@@ -2798,10 +2792,10 @@ function App({
       doc.text(`Generated: ${new Date().toLocaleDateString('ko-KR')}`, 14, 30);
       doc.text(`Total: ${sortedUniversities.length} universities`, 14, 36);
       const dl = TermLib.activeDeadlineFields(SEMESTER.code);
-      const tableData = sortedUniversities.map(u => [u.name, u.country, [u.acceptsUG ? 'UG' : null, u.acceptsGrad ? 'G' : null].filter(Boolean).join(', ') || 'N/A', u.language1 + (u.language2 ? ', ' + u.language2 : ''), u.quota, u.toefl ?? 'N/A', u.gpaRequired ?? 'N/A', [u.fallOneSemester ? 'Fall 1-sem' : null, u.fallCalendarYear ? 'Fall 1-yr' : null, u.springOneSemester ? 'Spring 1-sem' : null, u.springCalendarYear ? 'Spring 1-yr' : null].filter(Boolean).join(', ') || 'N/A', u[dl.nom] || 'N/A', u[dl.app] || 'N/A']);
+      const tableData = sortedUniversities.map(u => [u.name, u.country, [u.acceptsUG ? 'UG' : null, u.acceptsGrad ? 'G' : null].filter(Boolean).join(', ') || 'N/A', u.language1 + (u.language2 ? ', ' + u.language2 : ''), slotsDisplay(u, 'Not recruiting this term').label, u.toefl ?? 'N/A', u.gpaRequired ?? 'N/A', [u.fallOneSemester ? 'Fall 1-sem' : null, u.fallCalendarYear ? 'Fall 1-yr' : null, u.springOneSemester ? 'Spring 1-sem' : null, u.springCalendarYear ? 'Spring 1-yr' : null].filter(Boolean).join(', ') || 'N/A', u[dl.nom] || 'N/A', u[dl.app] || 'N/A']);
       doc.autoTable({
         startY: 42,
-        head: [['University', 'Country', 'Open to', 'Language', 'Quota', 'TOEFL', 'GPA', 'Options', 'Nomination DL', 'Application DL']],
+        head: [['University', 'Country', 'Open to', 'Language', 'Quota / Status', 'TOEFL', 'GPA', 'Options', 'Nomination DL', 'Application DL']],
         body: tableData,
         styles: {
           fontSize: 6
@@ -2844,8 +2838,10 @@ function App({
         Continent: u.continent,
         'Open to Undergraduate': u.acceptsUG ? 'Y' : 'N',
         'Open to Graduate': u.acceptsGrad ? 'Y' : 'N',
-        Quota: u.quota,
+        Status: OfferingsLib.exportStatus(u, SEMESTER.code),
+        Quota: u.quota ?? '',
         'Quota Unit': u.quotaUnit,
+        'Term Note': u.termNote || '',
         'Academic System': u.academicSystem,
         Language: u.language1 + (u.language2 ? ', ' + u.language2 : ''),
         'TOEFL iBT': u.toefl ?? 'Not specified',

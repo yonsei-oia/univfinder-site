@@ -58,7 +58,51 @@
         }
     }
 
-    const OfferingsLib = { LEGACY_QUOTA_TERMS, ROUND_STATUSES, dataUrls, mergeOfferings, statusLabel };
+    // Update History is per term. Master entries carry no term, and their quota
+    // changes describe the master quota (27S); offering entries carry the term
+    // they belong to. For a non-legacy term keep only this term's quota /
+    // round_status changes; an entry left with nothing to say is dropped, one
+    // with an operator note stays.
+    const TERM_FIELDS = ['quota', 'round_status'];
+    function filterTermUpdates(updates, code) {
+        if (isLegacy(code)) return updates;
+        const out = [];
+        for (const e of updates || []) {
+            if (e.term && e.term !== code) continue;
+            if (e.term === code || !Array.isArray(e.changes)) { out.push(e); continue; }
+            const changes = e.changes.filter((c) => !TERM_FIELDS.includes(c.field));
+            const emptied = e.changes.length > 0 && changes.length === 0;
+            if (emptied && !(e.note && String(e.note).trim())) continue;
+            out.push(changes.length === e.changes.length ? e : { ...e, changes });
+        }
+        return out;
+    }
+
+    // TermLib is loaded before this file in the page; Node tests require it.
+    const termLib = () => global.TermLib || require('./term.js');
+
+    // Slots line for card, detail and exports.
+    //   kind 'quota'   -> label is the number (+ unit)
+    //   kind 'pending' -> being confirmed (tbd, or open with the quota not in yet)
+    //   kind 'closed'  -> a definite no this term; closedFallback is the 27S wording
+    function slotsDisplay(u, code, closedFallback) {
+        const T = termLib();
+        const { badge } = statusLabel(u, code);
+        if (T.isRecruiting(u, code) && !badge) {
+            return { kind: 'quota', label: `${u.quota}${u.quotaUnit ? ' ' + u.quotaUnit : ''}` };
+        }
+        if (!T.isClosed(u, code)) return { kind: 'pending', label: badge || 'Being confirmed' };
+        return { kind: 'closed', label: badge || (u.roundStatus ? `Not offered for ${fullName(code)}` : closedFallback) };
+    }
+
+    // Status column for the PDF / Excel downloads (the quota number has its own column).
+    function exportStatus(u, code) {
+        const s = slotsDisplay(u, code, 'Not recruiting this term');
+        return s.kind === 'quota' ? 'Recruiting' : s.label;
+    }
+
+    const OfferingsLib = { LEGACY_QUOTA_TERMS, ROUND_STATUSES, dataUrls, mergeOfferings, statusLabel,
+                           filterTermUpdates, slotsDisplay, exportStatus };
 
     if (typeof module !== 'undefined' && module.exports) module.exports = OfferingsLib;
     global.OfferingsLib = OfferingsLib;
