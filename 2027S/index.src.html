@@ -45,6 +45,8 @@
     <script src="/lib/term.js"></script>
     <!-- Per-term offerings merge (unit-tested in 2027S/tests/offerings.test.js) -->
     <script src="/lib/offerings.js"></script>
+    <!-- Revised TOEFL / major / field keyword filters (unit-tested in 2027S/tests/requirements.test.js) -->
+    <script src="/lib/requirements.js"></script>
     <!-- Pure seasonal (summer/winter) helpers (unit-tested in 2027S/tests/seasonal.test.js) -->
     <script src="/lib/seasonal.js"></script>
     <script src="/lib/campus_map.js"></script>
@@ -367,6 +369,9 @@
         .filter-btn.active { background: var(--yonsei-blue); border-color: var(--yonsei-blue); color: white; }
 
         .input-group { display: flex; gap: 10px; flex-wrap: wrap; }
+        .toefl-scale { flex-basis: 100%; }
+        .input-field.input-field--band { min-width: 120px; }
+        .keyword-caveat { font-size: 12px; color: var(--gray-700); margin: 4px 0 0; }
         .input-field { flex: 1; min-width: 200px; }
         .input-field label {
             display: block;
@@ -1964,6 +1969,11 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const n = parseInt(v, 10);
             return isNaN(n) ? null : n;
         };
+        const parseBandOrNull = (v) => {
+            if (v === null || v === undefined || String(v).trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+        };
 
         // Normalize one master row into the internal shape used by UI/filters
         const mapMasterRow = (row, index, updatesBySlug, contentMap) => {
@@ -1990,6 +2000,15 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 academicSystem: (row.academic_system || '').trim(),
                 toefl: parseIntOrNull(row.toefl_total),
                 toeflSubscores: row.toefl_subscores || '',
+                // Revised TOEFL (1.0-6.0) floors; null = not in the data yet ("being confirmed").
+                toeflNew: {
+                    overall: parseBandOrNull(row.toefl_new_overall),
+                    reading: parseBandOrNull(row.toefl_new_reading),
+                    listening: parseBandOrNull(row.toefl_new_listening),
+                    speaking: parseBandOrNull(row.toefl_new_speaking),
+                    writing: parseBandOrNull(row.toefl_new_writing),
+                },
+                majorRestriction: (row.major_restriction || '').trim(),
                 lang2Level: (row.lang2_level || '').trim(),
                 languageOtherNotes: row.language_other_notes || '',
                 availableAreas: row.available_areas || '',
@@ -2168,8 +2187,22 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         // Diacritic-insensitive text for search — "tubingen" must find "Tübingen",
         // "universite" must find "Université ...". NFD splits base char + accent,
         // then the combining marks (U+0300-036F) are stripped.
-        const searchNorm = (s) =>
-            String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const searchNorm = RequirementsLib.searchNorm;
+
+        // Revised TOEFL filter inputs: section -> filters key.
+        const REVISED_TOEFL_KEYS = {
+            overall: 'toeflRevOverall', reading: 'toeflRevReading', listening: 'toeflRevListening',
+            speaking: 'toeflRevSpeaking', writing: 'toeflRevWriting',
+        };
+        const REVISED_TOEFL_LABELS = {
+            overall: 'Overall', reading: 'Reading', listening: 'Listening', speaking: 'Speaking', writing: 'Writing',
+        };
+        const revisedMine = (filters) => {
+            const mine = {};
+            Object.entries(REVISED_TOEFL_KEYS).forEach(([s, k]) => { mine[s] = filters[k]; });
+            return mine;
+        };
+        const ALL_MAJOR_VALUES = RequirementsLib.MAJOR_OPTIONS.map(o => o.value);
         const acceptsOneSemester = (u) => u.fallOneSemester || u.springOneSemester;
         const acceptsCalendarYear = (u) => u.fallCalendarYear || u.springCalendarYear;
 
@@ -2212,9 +2245,16 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 const myGpa = parseFloat(filters.gpa);
                 if (!isNaN(myGpa) && myGpa < u.gpaRequired) return false;
             }
-            if (filters.toefl && u.toefl !== null) {
+            // TOEFL: the student picks one scale; the two are never converted.
+            if (filters.toeflScale === 'revised') {
+                if (RequirementsLib.revisedToeflResult(u, revisedMine(filters)) === 'fail') return false;
+            } else if (filters.toefl && u.toefl !== null) {
                 if (parseInt(filters.toefl, 10) < u.toefl) return false;
             }
+
+            // Field of study: unknown restriction ('') is its own "Being confirmed" box.
+            if (filters.majorRestriction && !RequirementsLib.majorMatches(u, filters.majorRestriction)) return false;
+            if (filters.areaKeyword && !RequirementsLib.areaKeywordMatches(u, filters.areaKeyword)) return false;
 
             if (filters.nonEnglishLanguage) {
                 if (u.language2 !== filters.nonEnglishLanguage) return false;
@@ -2253,7 +2293,16 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             if (filters.gpa) {
                 add('gpa', `GPA ≥ ${filters.gpa} (4.3)`, { gpa: '' });
             }
-            if (filters.toefl) add('toefl', `TOEFL ≥ ${filters.toefl}`, { toefl: '' });
+            if (filters.toeflScale === 'revised') {
+                Object.entries(REVISED_TOEFL_KEYS).forEach(([s, k]) => {
+                    if (String(filters[k] || '').trim()) add(k, `Revised TOEFL ${REVISED_TOEFL_LABELS[s]} ≥ ${filters[k]}`, { [k]: '' });
+                });
+            } else if (filters.toefl) add('toefl', `TOEFL ≥ ${filters.toefl}`, { toefl: '' });
+            if (filters.majorRestriction && filters.majorRestriction.length !== ALL_MAJOR_VALUES.length) {
+                const labels = RequirementsLib.MAJOR_OPTIONS.filter(o => filters.majorRestriction.includes(o.value)).map(o => o.label);
+                add('majorRestriction', `Majors: ${labels.length ? labels.join(', ') : 'none selected'}`, { majorRestriction: ALL_MAJOR_VALUES });
+            }
+            if (filters.areaKeyword && filters.areaKeyword.trim()) add('areaKeyword', `Field keyword: "${filters.areaKeyword.trim()}"`, { areaKeyword: '' });
             if (filters.nonEnglishLanguage) add('nonEnglishLanguage', `Language: ${filters.nonEnglishLanguage}`, { nonEnglishLanguage: '', nonEnglishLevel: '' });
             if (filters.nonEnglishLevel) add('nonEnglishLevel', `Level: ${filters.nonEnglishLevel}`, { nonEnglishLevel: '' });
             if (filters.uicOnly) add('uicOnly', 'UIC Exclusive only', { uicOnly: false });
@@ -2280,6 +2329,14 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             universitySearch: '',
             gpa: '',
             toefl: '',
+            toeflScale: 'previous',   // 'previous' (0-120) | 'revised' (1.0-6.0) — never converted
+            toeflRevOverall: '',
+            toeflRevReading: '',
+            toeflRevListening: '',
+            toeflRevSpeaking: '',
+            toeflRevWriting: '',
+            majorRestriction: ['Open', 'Restricted', 'Specific majors only', ''],   // all checked = no filter
+            areaKeyword: '',
             nonEnglishLanguage: '',
             nonEnglishLevel: '',
             uicOnly: false,
@@ -2301,7 +2358,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         //   - favorites (사용자 별표한 학교)
         //   - qualifications (GPA / TOEFL / 비영어 어학 — 재입력 줄이기 위해)
         // 나머지 필터(대륙·국가·체크박스 등)는 sessionStorage만 사용 (세션 한정).
-        const QUALIFICATION_KEYS = ['gpa', 'toefl', 'nonEnglishLanguage', 'nonEnglishLevel'];
+        const QUALIFICATION_KEYS = ['gpa', 'toefl', 'toeflScale', ...Object.values(REVISED_TOEFL_KEYS),
+                                    'nonEnglishLanguage', 'nonEnglishLevel'];
 
         // =========================================================================
         // App
@@ -2323,7 +2381,9 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 // restore saved qualifications from localStorage so the student
                 // does not retype GPA/TOEFL/언어 every visit.
                 const fromSession = loadFromStorage(sessionStorage, `${TERM_SK}filters`, null);
-                if (fromSession) return fromSession;
+                // Merge onto defaults so filters added later (e.g. majorRestriction)
+                // exist even in a session saved by an older version of the page.
+                if (fromSession) return { ...DEFAULT_FILTERS, ...fromSession };
                 const savedQuals = loadFromStorage(localStorage, `${TERM_SK}qualifications`, {});
                 return { ...DEFAULT_FILTERS, ...savedQuals };
             });
@@ -2394,16 +2454,18 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 const quals = {};
                 QUALIFICATION_KEYS.forEach(k => { quals[k] = filters[k]; });
                 localStorage.setItem(`${TERM_SK}qualifications`, JSON.stringify(quals));
-            }, [filters.gpa, filters.toefl, filters.nonEnglishLanguage, filters.nonEnglishLevel]);
+            }, QUALIFICATION_KEYS.map(k => filters[k]));
 
             // ---- language region change: clear incompatible language filters --------
+            const NO_TOEFL = { toefl: '', toeflRevOverall: '', toeflRevReading: '', toeflRevListening: '',
+                              toeflRevSpeaking: '', toeflRevWriting: '' };
             useEffect(() => {
                 if (filters.languageRegion === 'English') {
                     setFilters(prev => ({ ...prev, nonEnglishLanguage: '', nonEnglishLevel: '' }));
                 } else if (filters.languageRegion === 'Non-English') {
-                    setFilters(prev => ({ ...prev, toefl: '' }));
+                    setFilters(prev => ({ ...prev, ...NO_TOEFL }));
                 } else {
-                    setFilters(prev => ({ ...prev, toefl: '', nonEnglishLanguage: '', nonEnglishLevel: '' }));
+                    setFilters(prev => ({ ...prev, ...NO_TOEFL, nonEnglishLanguage: '', nonEnglishLevel: '' }));
                 }
             }, [filters.languageRegion]);
 
@@ -3142,6 +3204,21 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                     </div>
 
                                     {filters.languageRegion === 'English' && (
+                                        <div className="filter-group toefl-scale" role="group" aria-label="TOEFL score scale">
+                                            <button className={`filter-btn ${filters.toeflScale !== 'revised' ? 'active' : ''}`}
+                                                aria-pressed={filters.toeflScale !== 'revised'}
+                                                onClick={() => setFilters(p => ({ ...p, toeflScale: 'previous' }))}>
+                                                Previous TOEFL (0–120)
+                                            </button>
+                                            <button className={`filter-btn ${filters.toeflScale === 'revised' ? 'active' : ''}`}
+                                                aria-pressed={filters.toeflScale === 'revised'}
+                                                onClick={() => setFilters(p => ({ ...p, toeflScale: 'revised' }))}>
+                                                Revised TOEFL (1.0–6.0)
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {filters.languageRegion === 'English' && filters.toeflScale !== 'revised' && (
                                         <div className="input-field">
                                             <label htmlFor="f-toefl">TOEFL iBT</label>
                                             <input id="f-toefl" type="number" min="0" max="120" placeholder="e.g., 90"
@@ -3151,6 +3228,21 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                             {toeflWarning && <div className="warning-text" role="alert">{toeflWarning}</div>}
                                         </div>
                                     )}
+
+                                    {filters.languageRegion === 'English' && filters.toeflScale === 'revised' &&
+                                        Object.entries(REVISED_TOEFL_KEYS).map(([s, k]) => {
+                                            const warn = RequirementsLib.revisedBandWarning(filters[k]);
+                                            return (
+                                                <div key={k} className={`input-field ${s === 'overall' ? '' : 'input-field--band'}`}>
+                                                    <label htmlFor={`f-${k}`}>{s === 'overall' ? 'Revised TOEFL overall' : `${REVISED_TOEFL_LABELS[s]} (optional)`}</label>
+                                                    <input id={`f-${k}`} type="number" min="1" max="6" step="0.5"
+                                                        inputMode="decimal" placeholder="e.g., 4.5"
+                                                        value={filters[k]}
+                                                        onChange={(e)=>setFilters(p=>({...p, [k]:e.target.value}))} />
+                                                    {warn && <div className="warning-text" role="alert">{warn}</div>}
+                                                </div>
+                                            );
+                                        })}
 
                                     {filters.languageRegion === 'Non-English' && (
                                         <>
@@ -3175,6 +3267,30 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                             )}
                                         </>
                                     )}
+                                </div>
+                            </div>
+
+                            {/* Field of Study — major restriction boxes + free-text keyword (spec §5.3).
+                                '' = not confirmed yet; it is its own box so unknown schools stay in by default. */}
+                            <div className="filter-section">
+                                <span className="filter-label" id="fl-major">Field of Study</span>
+                                <div className="checkbox-list" role="group" aria-labelledby="fl-major">
+                                    {RequirementsLib.MAJOR_OPTIONS.map(o => (
+                                        <label key={o.label} className="checkbox-row">
+                                            <input type="checkbox" checked={filters.majorRestriction.includes(o.value)}
+                                                onChange={(e)=>setFilters(p=>({...p, majorRestriction: e.target.checked
+                                                    ? [...p.majorRestriction.filter(v => v !== o.value), o.value]
+                                                    : p.majorRestriction.filter(v => v !== o.value)}))} />
+                                            <span>{o.label}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                                <div className="input-field" style={{marginTop:10}}>
+                                    <label htmlFor="f-area">Field keyword</label>
+                                    <input id="f-area" type="text" placeholder="e.g., math, business, law"
+                                        autoComplete="off" spellCheck={false}
+                                        value={filters.areaKeyword}
+                                        onChange={(e)=>setFilters(p=>({...p, areaKeyword:e.target.value}))} />
                                 </div>
                             </div>
 
@@ -3253,6 +3369,9 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         <div className="action-bar">
                             <div className="result-count" aria-live="polite">
                                 Found <strong>{sortedUniversities.length}</strong> universities
+                                {filters.areaKeyword && filters.areaKeyword.trim() && (
+                                    <p className="keyword-caveat">Keyword search only checks the text we have; confirm with the host university.</p>
+                                )}
                             </div>
                             <div className="action-buttons">
                                 <select className="sort-select" aria-label="Sort universities"
@@ -4043,6 +4162,20 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         // OIA's affiliation-based TOEFL minimums. These apply on top of the host
         // school's own requirement (or in place of it when the school lists none),
         // so they are shown inside the English requirement, not as a separate block.
+        // Revised TOEFL (1.0-6.0) floors for a school, or the being-confirmed line.
+        function RevisedToeflLine({ u }) {
+            const t = u.toeflNew || {};
+            if (t.overall == null) {
+                return <span className="yz-kv-note">Revised TOEFL requirement: being confirmed</span>;
+            }
+            const band = (v) => Number(v).toFixed(1);
+            const parts = [`Overall ${band(t.overall)}`].concat(
+                ['reading', 'listening', 'speaking', 'writing']
+                    .filter(s => t[s] != null)
+                    .map(s => `${REVISED_TOEFL_LABELS[s]} ${band(t[s])}`));
+            return <span className="yz-kv-note">Revised TOEFL (1.0–6.0): {parts.join(' · ')}</span>;
+        }
+
         function ToeflFloor() {
             return (
                 <div className="yz-floor yz-floor-inline">
@@ -4100,6 +4233,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         <dl className="yz-kv">
                             <dt>GPA Required (4.3)</dt>
                             <dd>{u.gpaRequired ?? 'Not specified'}</dd>
+                            <dt>Majors</dt>
+                            <dd>{RequirementsLib.majorLabel(u.majorRestriction)}</dd>
                         </dl>
 
                         {twoTracks ? (
@@ -4110,6 +4245,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                         <p className="yz-track-name">English track</p>
                                         <p className="yz-track-req">TOEFL iBT {u.toefl ?? 'Not specified'}</p>
                                         {subscores && <p className="yz-track-note" style={{whiteSpace:'pre-line'}}>{linkify(subscores)}</p>}
+                                        <p className="yz-track-note"><RevisedToeflLine u={u} /></p>
                                         <ToeflFloor />
                                     </div>
                                     <div className="yz-track">
@@ -4126,6 +4262,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                     <dt>TOEFL iBT</dt>
                                     <dd>{u.toefl ?? 'Not specified'}
                                         {subscores && <span className="yz-kv-note" style={{whiteSpace:'pre-line'}}>{linkify(subscores)}</span>}
+                                        <RevisedToeflLine u={u} />
                                         <ToeflFloor />
                                     </dd>
                                 </>)}

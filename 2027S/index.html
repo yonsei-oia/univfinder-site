@@ -44,6 +44,8 @@
     <script src="/lib/term.js"></script>
     <!-- Per-term offerings merge (unit-tested in 2027S/tests/offerings.test.js) -->
     <script src="/lib/offerings.js"></script>
+    <!-- Revised TOEFL / major / field keyword filters (unit-tested in 2027S/tests/requirements.test.js) -->
+    <script src="/lib/requirements.js"></script>
     <!-- Pure seasonal (summer/winter) helpers (unit-tested in 2027S/tests/seasonal.test.js) -->
     <script src="/lib/seasonal.js"></script>
     <script src="/lib/campus_map.js"></script>
@@ -366,6 +368,9 @@
         .filter-btn.active { background: var(--yonsei-blue); border-color: var(--yonsei-blue); color: white; }
 
         .input-group { display: flex; gap: 10px; flex-wrap: wrap; }
+        .toefl-scale { flex-basis: 100%; }
+        .input-field.input-field--band { min-width: 120px; }
+        .keyword-caveat { font-size: 12px; color: var(--gray-700); margin: 4px 0 0; }
         .input-field { flex: 1; min-width: 200px; }
         .input-field label {
             display: block;
@@ -2040,6 +2045,11 @@ const parseIntOrNull = v => {
   const n = parseInt(v, 10);
   return isNaN(n) ? null : n;
 };
+const parseBandOrNull = v => {
+  if (v === null || v === undefined || String(v).trim() === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
 const mapMasterRow = (row, index, updatesBySlug, contentMap) => {
   const name = (row.university_name || '').trim();
   const content = contentMap && contentMap[name] || null;
@@ -2064,6 +2074,14 @@ const mapMasterRow = (row, index, updatesBySlug, contentMap) => {
     academicSystem: (row.academic_system || '').trim(),
     toefl: parseIntOrNull(row.toefl_total),
     toeflSubscores: row.toefl_subscores || '',
+    toeflNew: {
+      overall: parseBandOrNull(row.toefl_new_overall),
+      reading: parseBandOrNull(row.toefl_new_reading),
+      listening: parseBandOrNull(row.toefl_new_listening),
+      speaking: parseBandOrNull(row.toefl_new_speaking),
+      writing: parseBandOrNull(row.toefl_new_writing)
+    },
+    majorRestriction: (row.major_restriction || '').trim(),
     lang2Level: (row.lang2_level || '').trim(),
     languageOtherNotes: row.language_other_notes || '',
     availableAreas: row.available_areas || '',
@@ -2215,7 +2233,29 @@ function slotsDisplay(u, closedFallback) {
     label: badge || (u.roundStatus ? `Not offered for ${SEMESTER.full}` : closedFallback)
   };
 }
-const searchNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const searchNorm = RequirementsLib.searchNorm;
+const REVISED_TOEFL_KEYS = {
+  overall: 'toeflRevOverall',
+  reading: 'toeflRevReading',
+  listening: 'toeflRevListening',
+  speaking: 'toeflRevSpeaking',
+  writing: 'toeflRevWriting'
+};
+const REVISED_TOEFL_LABELS = {
+  overall: 'Overall',
+  reading: 'Reading',
+  listening: 'Listening',
+  speaking: 'Speaking',
+  writing: 'Writing'
+};
+const revisedMine = filters => {
+  const mine = {};
+  Object.entries(REVISED_TOEFL_KEYS).forEach(([s, k]) => {
+    mine[s] = filters[k];
+  });
+  return mine;
+};
+const ALL_MAJOR_VALUES = RequirementsLib.MAJOR_OPTIONS.map(o => o.value);
 const acceptsOneSemester = u => u.fallOneSemester || u.springOneSemester;
 const acceptsCalendarYear = u => u.fallCalendarYear || u.springCalendarYear;
 function passesFilter(u, filters, opts) {
@@ -2248,9 +2288,13 @@ function passesFilter(u, filters, opts) {
     const myGpa = parseFloat(filters.gpa);
     if (!isNaN(myGpa) && myGpa < u.gpaRequired) return false;
   }
-  if (filters.toefl && u.toefl !== null) {
+  if (filters.toeflScale === 'revised') {
+    if (RequirementsLib.revisedToeflResult(u, revisedMine(filters)) === 'fail') return false;
+  } else if (filters.toefl && u.toefl !== null) {
     if (parseInt(filters.toefl, 10) < u.toefl) return false;
   }
+  if (filters.majorRestriction && !RequirementsLib.majorMatches(u, filters.majorRestriction)) return false;
+  if (filters.areaKeyword && !RequirementsLib.areaKeywordMatches(u, filters.areaKeyword)) return false;
   if (filters.nonEnglishLanguage) {
     if (u.language2 !== filters.nonEnglishLanguage) return false;
     if (filters.nonEnglishLevel) {
@@ -2305,8 +2349,23 @@ function buildActiveChips(filters) {
       gpa: ''
     });
   }
-  if (filters.toefl) add('toefl', `TOEFL ≥ ${filters.toefl}`, {
+  if (filters.toeflScale === 'revised') {
+    Object.entries(REVISED_TOEFL_KEYS).forEach(([s, k]) => {
+      if (String(filters[k] || '').trim()) add(k, `Revised TOEFL ${REVISED_TOEFL_LABELS[s]} ≥ ${filters[k]}`, {
+        [k]: ''
+      });
+    });
+  } else if (filters.toefl) add('toefl', `TOEFL ≥ ${filters.toefl}`, {
     toefl: ''
+  });
+  if (filters.majorRestriction && filters.majorRestriction.length !== ALL_MAJOR_VALUES.length) {
+    const labels = RequirementsLib.MAJOR_OPTIONS.filter(o => filters.majorRestriction.includes(o.value)).map(o => o.label);
+    add('majorRestriction', `Majors: ${labels.length ? labels.join(', ') : 'none selected'}`, {
+      majorRestriction: ALL_MAJOR_VALUES
+    });
+  }
+  if (filters.areaKeyword && filters.areaKeyword.trim()) add('areaKeyword', `Field keyword: "${filters.areaKeyword.trim()}"`, {
+    areaKeyword: ''
   });
   if (filters.nonEnglishLanguage) add('nonEnglishLanguage', `Language: ${filters.nonEnglishLanguage}`, {
     nonEnglishLanguage: '',
@@ -2342,6 +2401,14 @@ const DEFAULT_FILTERS = {
   universitySearch: '',
   gpa: '',
   toefl: '',
+  toeflScale: 'previous',
+  toeflRevOverall: '',
+  toeflRevReading: '',
+  toeflRevListening: '',
+  toeflRevSpeaking: '',
+  toeflRevWriting: '',
+  majorRestriction: ['Open', 'Restricted', 'Specific majors only', ''],
+  areaKeyword: '',
   nonEnglishLanguage: '',
   nonEnglishLevel: '',
   uicOnly: false,
@@ -2358,7 +2425,7 @@ function loadFromStorage(storage, key, fallback) {
     return fallback;
   }
 }
-const QUALIFICATION_KEYS = ['gpa', 'toefl', 'nonEnglishLanguage', 'nonEnglishLevel'];
+const QUALIFICATION_KEYS = ['gpa', 'toefl', 'toeflScale', ...Object.values(REVISED_TOEFL_KEYS), 'nonEnglishLanguage', 'nonEnglishLevel'];
 function App({
   boot
 }) {
@@ -2372,7 +2439,10 @@ function App({
   const [programSearch, setProgramSearch] = useState('');
   const [filters, setFilters] = useState(() => {
     const fromSession = loadFromStorage(sessionStorage, `${TERM_SK}filters`, null);
-    if (fromSession) return fromSession;
+    if (fromSession) return {
+      ...DEFAULT_FILTERS,
+      ...fromSession
+    };
     const savedQuals = loadFromStorage(localStorage, `${TERM_SK}qualifications`, {});
     return {
       ...DEFAULT_FILTERS,
@@ -2435,7 +2505,15 @@ function App({
       quals[k] = filters[k];
     });
     localStorage.setItem(`${TERM_SK}qualifications`, JSON.stringify(quals));
-  }, [filters.gpa, filters.toefl, filters.nonEnglishLanguage, filters.nonEnglishLevel]);
+  }, QUALIFICATION_KEYS.map(k => filters[k]));
+  const NO_TOEFL = {
+    toefl: '',
+    toeflRevOverall: '',
+    toeflRevReading: '',
+    toeflRevListening: '',
+    toeflRevSpeaking: '',
+    toeflRevWriting: ''
+  };
   useEffect(() => {
     if (filters.languageRegion === 'English') {
       setFilters(prev => ({
@@ -2446,12 +2524,12 @@ function App({
     } else if (filters.languageRegion === 'Non-English') {
       setFilters(prev => ({
         ...prev,
-        toefl: ''
+        ...NO_TOEFL
       }));
     } else {
       setFilters(prev => ({
         ...prev,
-        toefl: '',
+        ...NO_TOEFL,
         nonEnglishLanguage: '',
         nonEnglishLevel: ''
       }));
@@ -3134,6 +3212,24 @@ function App({
     className: "warning-text",
     role: "alert"
   }, gpaWarning)), filters.languageRegion === 'English' && React.createElement("div", {
+    className: "filter-group toefl-scale",
+    role: "group",
+    "aria-label": "TOEFL score scale"
+  }, React.createElement("button", {
+    className: `filter-btn ${filters.toeflScale !== 'revised' ? 'active' : ''}`,
+    "aria-pressed": filters.toeflScale !== 'revised',
+    onClick: () => setFilters(p => ({
+      ...p,
+      toeflScale: 'previous'
+    }))
+  }, "Previous TOEFL (0\u2013120)"), React.createElement("button", {
+    className: `filter-btn ${filters.toeflScale === 'revised' ? 'active' : ''}`,
+    "aria-pressed": filters.toeflScale === 'revised',
+    onClick: () => setFilters(p => ({
+      ...p,
+      toeflScale: 'revised'
+    }))
+  }, "Revised TOEFL (1.0\u20136.0)")), filters.languageRegion === 'English' && filters.toeflScale !== 'revised' && React.createElement("div", {
     className: "input-field"
   }, React.createElement("label", {
     htmlFor: "f-toefl"
@@ -3152,7 +3248,31 @@ function App({
   }), toeflWarning && React.createElement("div", {
     className: "warning-text",
     role: "alert"
-  }, toeflWarning)), filters.languageRegion === 'Non-English' && React.createElement(React.Fragment, null, React.createElement("div", {
+  }, toeflWarning)), filters.languageRegion === 'English' && filters.toeflScale === 'revised' && Object.entries(REVISED_TOEFL_KEYS).map(([s, k]) => {
+    const warn = RequirementsLib.revisedBandWarning(filters[k]);
+    return React.createElement("div", {
+      key: k,
+      className: `input-field ${s === 'overall' ? '' : 'input-field--band'}`
+    }, React.createElement("label", {
+      htmlFor: `f-${k}`
+    }, s === 'overall' ? 'Revised TOEFL overall' : `${REVISED_TOEFL_LABELS[s]} (optional)`), React.createElement("input", {
+      id: `f-${k}`,
+      type: "number",
+      min: "1",
+      max: "6",
+      step: "0.5",
+      inputMode: "decimal",
+      placeholder: "e.g., 4.5",
+      value: filters[k],
+      onChange: e => setFilters(p => ({
+        ...p,
+        [k]: e.target.value
+      }))
+    }), warn && React.createElement("div", {
+      className: "warning-text",
+      role: "alert"
+    }, warn));
+  }), filters.languageRegion === 'Non-English' && React.createElement(React.Fragment, null, React.createElement("div", {
     className: "input-field"
   }, React.createElement("label", {
     htmlFor: "f-lang"
@@ -3186,6 +3306,43 @@ function App({
     key: lv,
     value: lv
   }, lv))))))), React.createElement("div", {
+    className: "filter-section"
+  }, React.createElement("span", {
+    className: "filter-label",
+    id: "fl-major"
+  }, "Field of Study"), React.createElement("div", {
+    className: "checkbox-list",
+    role: "group",
+    "aria-labelledby": "fl-major"
+  }, RequirementsLib.MAJOR_OPTIONS.map(o => React.createElement("label", {
+    key: o.label,
+    className: "checkbox-row"
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: filters.majorRestriction.includes(o.value),
+    onChange: e => setFilters(p => ({
+      ...p,
+      majorRestriction: e.target.checked ? [...p.majorRestriction.filter(v => v !== o.value), o.value] : p.majorRestriction.filter(v => v !== o.value)
+    }))
+  }), React.createElement("span", null, o.label)))), React.createElement("div", {
+    className: "input-field",
+    style: {
+      marginTop: 10
+    }
+  }, React.createElement("label", {
+    htmlFor: "f-area"
+  }, "Field keyword"), React.createElement("input", {
+    id: "f-area",
+    type: "text",
+    placeholder: "e.g., math, business, law",
+    autoComplete: "off",
+    spellCheck: false,
+    value: filters.areaKeyword,
+    onChange: e => setFilters(p => ({
+      ...p,
+      areaKeyword: e.target.value
+    }))
+  }))), React.createElement("div", {
     className: "filter-section"
   }, React.createElement("div", {
     className: "checkbox-list"
@@ -3279,7 +3436,9 @@ function App({
   }, React.createElement("div", {
     className: "result-count",
     "aria-live": "polite"
-  }, "Found ", React.createElement("strong", null, sortedUniversities.length), " universities"), React.createElement("div", {
+  }, "Found ", React.createElement("strong", null, sortedUniversities.length), " universities", filters.areaKeyword && filters.areaKeyword.trim() && React.createElement("p", {
+    className: "keyword-caveat"
+  }, "Keyword search only checks the text we have; confirm with the host university.")), React.createElement("div", {
     className: "action-buttons"
   }, React.createElement("select", {
     className: "sort-select",
@@ -4441,6 +4600,21 @@ function SeasonalDetailModal({
     className: "btn btn-primary"
   }, "Visit Website"))));
 }
+function RevisedToeflLine({
+  u
+}) {
+  const t = u.toeflNew || {};
+  if (t.overall == null) {
+    return React.createElement("span", {
+      className: "yz-kv-note"
+    }, "Revised TOEFL requirement: being confirmed");
+  }
+  const band = v => Number(v).toFixed(1);
+  const parts = [`Overall ${band(t.overall)}`].concat(['reading', 'listening', 'speaking', 'writing'].filter(s => t[s] != null).map(s => `${REVISED_TOEFL_LABELS[s]} ${band(t[s])}`));
+  return React.createElement("span", {
+    className: "yz-kv-note"
+  }, "Revised TOEFL (1.0\u20136.0): ", parts.join(' · '));
+}
 function ToeflFloor() {
   return React.createElement("div", {
     className: "yz-floor yz-floor-inline"
@@ -4500,7 +4674,7 @@ function EligibilityPanel({
     className: "yz-sect-title"
   }, "Grade & language requirements")), React.createElement("dl", {
     className: "yz-kv"
-  }, React.createElement("dt", null, "GPA Required (4.3)"), React.createElement("dd", null, u.gpaRequired ?? 'Not specified')), twoTracks ? React.createElement("div", {
+  }, React.createElement("dt", null, "GPA Required (4.3)"), React.createElement("dd", null, u.gpaRequired ?? 'Not specified'), React.createElement("dt", null, "Majors"), React.createElement("dd", null, RequirementsLib.majorLabel(u.majorRestriction))), twoTracks ? React.createElement("div", {
     className: "yz-tracks"
   }, React.createElement("p", {
     className: "yz-tracks-head"
@@ -4517,7 +4691,11 @@ function EligibilityPanel({
     style: {
       whiteSpace: 'pre-line'
     }
-  }, linkify(subscores)), React.createElement(ToeflFloor, null)), React.createElement("div", {
+  }, linkify(subscores)), React.createElement("p", {
+    className: "yz-track-note"
+  }, React.createElement(RevisedToeflLine, {
+    u: u
+  })), React.createElement(ToeflFloor, null)), React.createElement("div", {
     className: "yz-track"
   }, React.createElement("p", {
     className: "yz-track-name"
@@ -4537,7 +4715,9 @@ function EligibilityPanel({
     style: {
       whiteSpace: 'pre-line'
     }
-  }, linkify(subscores)), React.createElement(ToeflFloor, null))), !hasEnglish && hasOther && React.createElement(React.Fragment, null, React.createElement("dt", null, u.language2), React.createElement("dd", null, u.lang2Level || 'See factsheet', u.languageOtherNotes && React.createElement("span", {
+  }, linkify(subscores)), React.createElement(RevisedToeflLine, {
+    u: u
+  }), React.createElement(ToeflFloor, null))), !hasEnglish && hasOther && React.createElement(React.Fragment, null, React.createElement("dt", null, u.language2), React.createElement("dd", null, u.lang2Level || 'See factsheet', u.languageOtherNotes && React.createElement("span", {
     className: "yz-kv-note"
   }, u.languageOtherNotes))), !hasEnglish && !hasOther && React.createElement(React.Fragment, null, React.createElement("dt", null, "Language"), React.createElement("dd", {
     className: "muted"
