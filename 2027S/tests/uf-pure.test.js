@@ -21,7 +21,7 @@ const TRACKED = [
     'fall_nomination_deadline', 'fall_application_deadline',
     'spring_nomination_deadline', 'spring_application_deadline', 'scholarship',
     'toefl_new_overall', 'toefl_new_reading', 'toefl_new_listening',
-    'toefl_new_speaking', 'toefl_new_writing', 'major_restriction', 'round_status',
+    'toefl_new_speaking', 'toefl_new_writing', 'major_restriction', 'major_restriction_note', 'round_status',
 ];
 
 test('every tracked field has a student-facing label', () => {
@@ -46,4 +46,33 @@ test('round_status values use student wording', () => {
     assert.strictEqual(UF.formatChange({ field: 'round_status', from: 'open', to: 'not_offered' }),
         'Recruiting status Recruiting → Not offered this term');
     assert.strictEqual(UF.valueFmt('round_status', 'other_round'), 'Other round only');
+});
+
+test('revised TOEFL 1.0 reads as No minimum in Update History', () => {
+    assert.strictEqual(UF.formatChange({ field: 'toefl_new_overall', from: null, to: 1 }),
+        'Revised TOEFL overall → No minimum');
+    assert.strictEqual(UF.formatChange({ field: 'toefl_new_overall', from: 1, to: 4.5 }),
+        'Revised TOEFL overall No minimum → 4.5');
+});
+
+test('describeEntry passes its words through a translator; data text is left alone', () => {
+    const ko = { 'Quota': '정원', 'Recruiting status': '모집 상태', 'Recruiting': '모집 중', 'No minimum': '최저 점수 없음',
+                 'Revised TOEFL overall': '개정 TOEFL 총점', 'Added to the program': '프로그램에 추가됨' };
+    const tr = (s) => (s in ko ? ko[s] : s);
+    assert.strictEqual(UF.describeEntry({ changes: [{ field: 'quota', from: 2, to: 3 }] }, tr), '정원 2 → 3');
+    assert.strictEqual(UF.describeEntry({ changes: [{ field: 'round_status', from: '', to: 'open' }] }, tr), '모집 상태 → 모집 중');
+    assert.strictEqual(UF.describeEntry({ changes: [{ field: 'toefl_new_overall', from: null, to: 1 }] }, tr), '개정 TOEFL 총점 → 최저 점수 없음');
+    assert.strictEqual(UF.describeEntry({ kind: 'added' }, tr), '프로그램에 추가됨');
+    // An operator's note is school data (English); it is never translated.
+    assert.strictEqual(UF.describeEntry({ note: 'Quota', changes: [] }, tr), 'Quota');
+    // Without a translator the English is unchanged.
+    assert.strictEqual(UF.describeEntry({ changes: [{ field: 'quota', from: 2, to: 3 }] }), 'Quota 2 → 3');
+});
+
+test('every word describeEntry can produce is listed for the Korean table', () => {
+    const I18nLib = require('../lib/i18n.js');
+    const words = new Set(Object.values(UF.FIELD_LABELS));
+    Object.values(UF.VALUE_LABELS).forEach((m) => Object.values(m).forEach((w) => words.add(w)));
+    ['No minimum', 'Available', 'Not available', 'Yes', 'No', 'Added to the program'].forEach((w) => words.add(w));
+    assert.deepStrictEqual([...words].filter((w) => !(w in I18nLib.KO)), []);
 });

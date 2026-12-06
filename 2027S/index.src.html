@@ -51,6 +51,8 @@
     <script src="/lib/seasonal.js"></script>
     <script src="/lib/campus_map.js"></script>
     <script src="/lib/hashroute.js"></script>
+    <!-- English / Korean switch for the page's own words (unit-tested in 2027S/tests/i18n.test.js) -->
+    <script src="/lib/i18n.js"></script>
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Host Universities | Yonsei OIA">
@@ -160,7 +162,10 @@
             margin: 0 auto;
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 10px 14px;
+            /* When the tabs + language switch do not fit beside the logo, they
+               drop to the next line instead of running off the right edge. */
+            flex-wrap: wrap;
         }
         .site-header__brand-group {
             display: flex;
@@ -199,6 +204,22 @@
         }
         .site-header__external svg { width: 11px; height: 11px; opacity: 0.7; }
 
+        /* EN | 한국어 switch — the page's own words only; school data stays English */
+        .lang-switch {
+            display: inline-flex; flex: 0 0 auto;
+            border: 1px solid var(--line); border-radius: 6px; overflow: hidden;
+        }
+        .lang-switch button {
+            padding: 8px 11px; font-size: 13px; font-weight: 500; line-height: 1;
+            background: transparent; color: var(--ink-muted); border: 0; cursor: pointer;
+            font-family: inherit;
+        }
+        .lang-switch button + button { border-left: 1px solid var(--line); }
+        .lang-switch button[aria-pressed="true"] { background: var(--brand); color: #fff; font-weight: 600; }
+        .lang-switch button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+        /* Korean wraps between words, not inside one ("프로그/램"); a word too long for its box may still break. */
+        html[lang="ko"] body { word-break: keep-all; overflow-wrap: break-word; }
+
         /* Info-session banner tab — same pill as 27s-info-session's site-nav */
         .site-nav { margin-left: auto; display: flex; gap: 4px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
         .site-nav__tab {
@@ -213,6 +234,9 @@
 
         @media (max-width: 540px) {
             .site-header__inner { flex-wrap: wrap; gap: 10px 14px; }
+            /* The logo + title row takes the full width and lets the title wrap,
+               instead of running past the right edge. */
+            .site-header__brand-group { flex: 1 1 100%; min-width: 0; }
             .site-nav { margin-left: 0; width: 100%; }
             .site-nav__tab { flex: 1; justify-content: center; }
             .site-header__external { margin-left: auto; }
@@ -372,6 +396,15 @@
         .toefl-scale { flex-basis: 100%; }
         .input-field.input-field--band { min-width: 120px; }
         .keyword-caveat { font-size: 12px; color: var(--gray-700); margin: 4px 0 0; }
+        .keyword-more { margin: 6px 0 0; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+            color: var(--yonsei-blue, #003976); background: #fff; border: 1px solid var(--gray-300, #d1d5db); border-radius: 6px; }
+        .keyword-more[aria-pressed="true"] { background: var(--gray-100, #f3f4f6); }
+        .spec-item-wide { grid-column: 1 / -1; }
+        .kw-tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 9px;
+            font-size: 11px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
+        .kw-tag.is-available { background: #e7f5ec; color: #16703a; }
+        .kw-tag.is-mentioned { background: #eef0f4; color: #475467; }
+        .kw-tag.is-restricted { background: #fff4e5; color: #b54708; }
         .input-field { flex: 1; min-width: 200px; }
         .input-field label {
             display: block;
@@ -969,6 +1002,12 @@
         .site-footer p { line-height: 1.45; }
         .site-footer .footer-nowrap { white-space: nowrap; }   /* break only at the middle dot (oia CLAUDE.md §9.1) */
         .site-footer p + p { margin-top: 5px; }
+        /* On the narrowest phones the first unbreakable chunk is wider than the
+           column; shrink a little rather than break it (§9.1). */
+        @media (max-width: 360px) {
+            .site-footer { padding-left: 12px; padding-right: 12px; }
+            .site-footer p { font-size: 11px; }
+        }
         .site-footer .footer-notice {
             max-width: 640px;
             margin-left: auto;
@@ -1365,6 +1404,7 @@
         toefl_new_overall: 'Revised TOEFL overall', toefl_new_reading: 'Revised TOEFL reading',
         toefl_new_listening: 'Revised TOEFL listening', toefl_new_speaking: 'Revised TOEFL speaking',
         toefl_new_writing: 'Revised TOEFL writing', major_restriction: 'Majors',
+        major_restriction_note: 'Majors note',
       };
       // Stored values -> the wording students see elsewhere on the page
       // (major: the Majors filter labels; round_status: the status badges).
@@ -1374,24 +1414,30 @@
         round_status: { open: 'Recruiting', tbd: 'Being confirmed',
                         not_offered: 'Not offered this term', other_round: 'Other round only' },
       };
-      function valueFmt(field, v) {
+      // tr: optional translator for the page's own words (labels, fixed values);
+      // stored text (numbers, notes) passes through unchanged.
+      function same(s) { return s; }
+      function valueFmt(field, v, tr) {
+        tr = tr || same;
         if (v === null || v === undefined || v === '') return '—';
-        if (VALUE_LABELS[field] && VALUE_LABELS[field][v]) return VALUE_LABELS[field][v];
-        if (field === 'scholarship') return v === 'Y' ? 'Available' : (v === 'N' ? 'Not available' : String(v));
-        if (v === 'Y') return 'Yes';
-        if (v === 'N') return 'No';
+        if (VALUE_LABELS[field] && VALUE_LABELS[field][v]) return tr(VALUE_LABELS[field][v]);
+        // Revised TOEFL 1.0 is stored for "No minimum" (spec §5.1).
+        if (field.indexOf('toefl_new_') === 0 && Number(v) === 1) return tr('No minimum');
+        if (field === 'scholarship') return v === 'Y' ? tr('Available') : (v === 'N' ? tr('Not available') : String(v));
+        if (v === 'Y') return tr('Yes');
+        if (v === 'N') return tr('No');
         return String(v);
       }
-      function formatChange(c) {
-        var label = FIELD_LABELS[c.field] || c.field;
-        var from = valueFmt(c.field, c.from);
-        var to = valueFmt(c.field, c.to);
+      function formatChange(c, tr) {
+        var label = FIELD_LABELS[c.field] ? (tr || same)(FIELD_LABELS[c.field]) : c.field;
+        var from = valueFmt(c.field, c.from, tr);
+        var to = valueFmt(c.field, c.to, tr);
         return from === '—' ? (label + ' → ' + to) : (label + ' ' + from + ' → ' + to);
       }
-      function describeEntry(entry) {
+      function describeEntry(entry, tr) {
         if (entry.note && String(entry.note).trim()) return String(entry.note).trim();
-        if (entry.kind === 'added') return 'Added to the program';
-        if (entry.changes && entry.changes.length) return entry.changes.map(formatChange).join('; ');
+        if (entry.kind === 'added') return (tr || same)('Added to the program');
+        if (entry.changes && entry.changes.length) return entry.changes.map(function (c) { return formatChange(c, tr); }).join('; ');
         return '—';
       }
       function withinDays(dateStr, days, nowMs) {
@@ -1415,7 +1461,7 @@
       function labelStyle(label) {
         return LABEL_STYLES[label] || { bg: '#eef1f5', color: '#3a4654', border: '1.5px solid transparent' };
       }
-      root.UF = { NEW_UPDATED_WINDOW_DAYS: NEW_UPDATED_WINDOW_DAYS, FIELD_LABELS: FIELD_LABELS,
+      root.UF = { NEW_UPDATED_WINDOW_DAYS: NEW_UPDATED_WINDOW_DAYS, FIELD_LABELS: FIELD_LABELS, VALUE_LABELS: VALUE_LABELS,
         valueFmt: valueFmt, formatChange: formatChange, describeEntry: describeEntry,
         withinDays: withinDays, deriveLabels: deriveLabels, labelStyle: labelStyle };
     })(typeof window !== 'undefined' ? window : globalThis);
@@ -1423,7 +1469,22 @@
     </script>
 
     <script type="text/babel">
-        const { useState, useEffect, useMemo, useCallback } = React;
+        const { useState, useEffect, useMemo, useCallback, useContext, createContext } = React;
+
+        // ---- English / Korean (lib/i18n.js) -------------------------------------
+        // Every component reads the page language from this context:
+        //   const t = useT();  then call t with a written-out English sentence, and { n } for placeholders
+        // t() takes a written-out English sentence (the tests check each has Korean).
+        // tv() is for words that arrive in a variable (continent, student type, lib
+        // labels); their Korean is listed in I18nLib.DATA_VALUE_KEYS.
+        const LangContext = createContext('en');
+        function makeTr(lang) {
+            const t = (text, vars) => I18nLib.t(lang, text, vars);
+            t.v = (value, vars) => (value ? I18nLib.t(lang, String(value), vars) : value);
+            t.lang = lang;
+            return t;
+        }
+        function useT() { return makeTr(useContext(LangContext)); }
 
         // =========================================================================
         // 학기 설정 — 평상시 KST 날짜로 자동 계산(6/15·12/15 flip). 필요 시 한 줄로 고정.
@@ -2031,6 +2092,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     writing: parseBandOrNull(row.toefl_new_writing),
                 },
                 majorRestriction: (row.major_restriction || '').trim(),
+                majorRestrictionNote: (row.major_restriction_note || '').trim(),
+                majorRestrictionSource: RequirementsLib.httpUrlOrEmpty(row.major_restriction_source),
                 lang2Level: (row.lang2_level || '').trim(),
                 languageOtherNotes: row.language_other_notes || '',
                 availableAreas: row.available_areas || '',
@@ -2220,7 +2283,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         const acceptsCalendarYear = (u) => u.fallCalendarYear || u.springCalendarYear;
 
         function passesFilter(u, filters, opts) {
-            const { favorites = [], showFavoritesOnly = false } = opts || {};
+            const { favorites = [], showFavoritesOnly = false, showOpenUnlisted = false } = opts || {};
             if (showFavoritesOnly && !favorites.includes(favKey(u))) return false;
             if (filters.uicOnly && !isUIC(u)) return false;
             if (filters.uicExclude && isUIC(u)) return false;
@@ -2267,7 +2330,13 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
             // Field of study: unknown restriction ('') is its own "Being confirmed" box.
             if (filters.majorRestriction && !RequirementsLib.majorMatches(u, filters.majorRestriction)) return false;
-            if (filters.areaKeyword && !RequirementsLib.areaKeywordMatches(u, filters.areaKeyword)) return false;
+            // Field keyword: the word's place decides the group (lib). Open-to-all schools
+            // that do not mention the word stay out unless the student opens that group.
+            if (filters.areaKeyword && filters.areaKeyword.trim()) {
+                const km = RequirementsLib.areaKeywordMatch(u, filters.areaKeyword);
+                if (!km) return false;
+                if (km === 'open-unlisted' && !showOpenUnlisted) return false;
+            }
 
             if (filters.nonEnglishLanguage) {
                 if (u.language2 !== filters.nonEnglishLanguage) return false;
@@ -2287,41 +2356,41 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         // 활성 필터 chip 빌더 (T1-A) — 그리드 위에 현재 적용된 필터를 보여주고
         // 각 chip × 클릭으로 즉시 해제할 수 있게 함
         // =========================================================================
-        function buildActiveChips(filters) {
+        function buildActiveChips(filters, t) {
             const chips = [];
             const add = (key, label, reset) => chips.push({ key, label, reset });
 
-            if (filters.studentType) add('studentType', `Student: ${filters.studentType}`, { studentType: '' });
-            if (filters.languageRegion) add('languageRegion', `Language: ${filters.languageRegion}`, { languageRegion: '' });
+            if (filters.studentType) add('studentType', t('Student: {value}', { value: t.v(filters.studentType) }), { studentType: '' });
+            if (filters.languageRegion) add('languageRegion', t('Language: {value}', { value: t.v(filters.languageRegion) }), { languageRegion: '' });
             TermLib.semesterOptions(SEMESTER.code).forEach(opt => {
-                if (filters[opt.key]) add(opt.key, `Term: ${opt.chip}`, { [opt.key]: false });
+                if (filters[opt.key]) add(opt.key, t('Term: {value}', { value: t.v(opt.chip) }), { [opt.key]: false });
             });
-            if (filters.continent) add('continent', `Continent: ${filters.continent}`, { continent: '', country: '', university: '' });
+            if (filters.continent) add('continent', t('Continent: {value}', { value: t.v(filters.continent) }), { continent: '', country: '', university: '' });
             if (filters.country) {
                 const flag = COUNTRY_FLAGS[filters.country] || '';
-                add('country', `Country: ${flag ? flag + ' ' : ''}${filters.country}`, { country: '', university: '' });
+                add('country', t('Country: {value}', { value: `${flag ? flag + ' ' : ''}${filters.country}` }), { country: '', university: '' });
             }
-            if (filters.university) add('university', `University: ${filters.university}`, { university: '' });
-            if (filters.universitySearch) add('universitySearch', `Search: "${filters.universitySearch}"`, { universitySearch: '' });
+            if (filters.university) add('university', t('University: {value}', { value: filters.university }), { university: '' });
+            if (filters.universitySearch) add('universitySearch', t('Search: "{value}"', { value: filters.universitySearch }), { universitySearch: '' });
             if (filters.gpa) {
                 add('gpa', `GPA ≥ ${filters.gpa} (4.3)`, { gpa: '' });
             }
             if (filters.toeflScale === 'revised') {
                 Object.entries(REVISED_TOEFL_KEYS).forEach(([s, k]) => {
-                    if (String(filters[k] || '').trim()) add(k, `Revised TOEFL ${REVISED_TOEFL_LABELS[s]} ≥ ${filters[k]}`, { [k]: '' });
+                    if (String(filters[k] || '').trim()) add(k, t('Revised TOEFL {section} ≥ {value}', { section: t.v(REVISED_TOEFL_LABELS[s]), value: filters[k] }), { [k]: '' });
                 });
             } else if (filters.toefl) add('toefl', `TOEFL ≥ ${filters.toefl}`, { toefl: '' });
             if (filters.majorRestriction && filters.majorRestriction.length !== ALL_MAJOR_VALUES.length) {
-                const labels = RequirementsLib.MAJOR_OPTIONS.filter(o => filters.majorRestriction.includes(o.value)).map(o => o.label);
-                add('majorRestriction', `Majors: ${labels.length ? labels.join(', ') : 'none selected'}`, { majorRestriction: ALL_MAJOR_VALUES });
+                const labels = RequirementsLib.MAJOR_OPTIONS.filter(o => filters.majorRestriction.includes(o.value)).map(o => t.v(o.label));
+                add('majorRestriction', t('Majors: {value}', { value: labels.length ? labels.join(', ') : t('none selected') }), { majorRestriction: ALL_MAJOR_VALUES });
             }
-            if (filters.areaKeyword && filters.areaKeyword.trim()) add('areaKeyword', `Field keyword: "${filters.areaKeyword.trim()}"`, { areaKeyword: '' });
-            if (filters.nonEnglishLanguage) add('nonEnglishLanguage', `Language: ${filters.nonEnglishLanguage}`, { nonEnglishLanguage: '', nonEnglishLevel: '' });
-            if (filters.nonEnglishLevel) add('nonEnglishLevel', `Level: ${filters.nonEnglishLevel}`, { nonEnglishLevel: '' });
-            if (filters.uicOnly) add('uicOnly', 'UIC Exclusive only', { uicOnly: false });
-            if (filters.uicExclude) add('uicExclude', 'UIC excluded', { uicExclude: false });
-            if (filters.scholarshipOnly) add('scholarshipOnly', 'Scholarship available', { scholarshipOnly: false });
-            if (filters.updateOnly) add('updateOnly', 'Updated only', { updateOnly: false });
+            if (filters.areaKeyword && filters.areaKeyword.trim()) add('areaKeyword', t('Field keyword: "{value}"', { value: filters.areaKeyword.trim() }), { areaKeyword: '' });
+            if (filters.nonEnglishLanguage) add('nonEnglishLanguage', t('Language: {value}', { value: t.v(filters.nonEnglishLanguage) }), { nonEnglishLanguage: '', nonEnglishLevel: '' });
+            if (filters.nonEnglishLevel) add('nonEnglishLevel', t('Level: {value}', { value: filters.nonEnglishLevel }), { nonEnglishLevel: '' });
+            if (filters.uicOnly) add('uicOnly', t('UIC Exclusive only'), { uicOnly: false });
+            if (filters.uicExclude) add('uicExclude', t('UIC excluded'), { uicExclude: false });
+            if (filters.scholarshipOnly) add('scholarshipOnly', t('Scholarship available'), { scholarshipOnly: false });
+            if (filters.updateOnly) add('updateOnly', t('Updated only'), { updateOnly: false });
             return chips;
         }
 
@@ -2383,6 +2452,15 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const [error, setError]       = useState(null);
             const [usingMock, setUsingMock] = useState(false);
 
+            // Page language (EN default, oia §9.4). Remembered per browser; <html lang>
+            // follows it so screen readers pronounce the page correctly.
+            const [lang, setLang] = useState(() => I18nLib.initialLang(localStorage));
+            const t = makeTr(lang);
+            useEffect(() => {
+                try { localStorage.setItem(I18nLib.STORAGE_KEY, lang); } catch (_) {}
+                document.documentElement.lang = lang;
+            }, [lang]);
+
             // ---- seasonal (summer/winter) mode — /seasonal/ path only ---------------
             const [programs, setPrograms] = useState([]);
             const [seasonalConfig, setSeasonalConfig] = useState({});
@@ -2404,6 +2482,10 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const [favorites, setFavorites] = useState(() => loadFromStorage(localStorage, `${TERM_SK}favorites`, []));
             const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
             const [hideNotRecruiting, setHideNotRecruiting] = useState(false);
+            // Field keyword: show the Open-to-all schools that do not list the word.
+            // Closed again whenever the keyword changes.
+            const [showOpenUnlisted, setShowOpenUnlisted] = useState(false);
+            useEffect(() => { setShowOpenUnlisted(false); }, [filters.areaKeyword]);
 
             // Visitor counter — ping once per browser per day (?hit=1), otherwise
             // read-only. Counts numbers only; widget stays hidden until data arrives.
@@ -2588,15 +2670,15 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const gpaWarning = useMemo(() => {
                 if (!filters.gpa) return '';
                 const v = parseFloat(filters.gpa);
-                if (isNaN(v) || v < 0 || v > 4.3) return 'GPA must be between 0.0 and 4.3.';
+                if (isNaN(v) || v < 0 || v > 4.3) return t('GPA must be between 0.0 and 4.3.');
                 return '';
-            }, [filters.gpa]);
+            }, [filters.gpa, lang]);
             const toeflWarning = useMemo(() => {
                 if (!filters.toefl) return '';
                 const v = parseInt(filters.toefl, 10);
-                if (isNaN(v) || v < 0 || v > 120) return 'TOEFL iBT must be between 0 and 120.';
+                if (isNaN(v) || v < 0 || v > 120) return t('TOEFL iBT must be between 0 and 120.');
                 return '';
-            }, [filters.toefl]);
+            }, [filters.toefl, lang]);
 
             // ---- helpers ------------------------------------------------------------
             const linkify = (text) => {
@@ -2614,8 +2696,17 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             // ---- filtering ----------------------------------------------------------
             const filteredUniversities = useMemo(() => {
                 if (gpaWarning || toeflWarning) return [];
-                return universities.filter(u => passesFilter(u, filters, { favorites, showFavoritesOnly }));
-            }, [universities, filters, favorites, showFavoritesOnly, gpaWarning, toeflWarning]);
+                return universities.filter(u => passesFilter(u, filters, { favorites, showFavoritesOnly, showOpenUnlisted }));
+            }, [universities, filters, favorites, showFavoritesOnly, showOpenUnlisted, gpaWarning, toeflWarning]);
+
+            const keywordActive = !!(filters.areaKeyword && filters.areaKeyword.trim());
+            const keywordInfo = useMemo(() => RequirementsLib.keywordNeedles(filters.areaKeyword), [filters.areaKeyword]);
+            const openUnlistedCount = useMemo(() => {
+                if (!keywordActive || gpaWarning || toeflWarning) return 0;
+                return universities.filter(u =>
+                    RequirementsLib.areaKeywordMatch(u, filters.areaKeyword) === 'open-unlisted' &&
+                    passesFilter(u, filters, { favorites, showFavoritesOnly, showOpenUnlisted: true })).length;
+            }, [universities, filters, favorites, showFavoritesOnly, keywordActive, gpaWarning, toeflWarning]);
 
             // ---- sorting ------------------------------------------------------------
             const sortedUniversities = useMemo(() => {
@@ -2637,10 +2728,17 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 // hides only the definite no's.
                 const recruiting = arr.filter(u => TermLib.isRecruiting(u, SEMESTER.code));
                 const pending = arr.filter(u => !TermLib.isRecruiting(u, SEMESTER.code) && !TermLib.isClosed(u, SEMESTER.code));
-                if (hideNotRecruiting) return [...recruiting, ...pending];
-                const closed = arr.filter(u => TermLib.isClosed(u, SEMESTER.code));
-                return [...recruiting, ...pending, ...closed];
-            }, [filteredUniversities, sortBy, hideNotRecruiting]);
+                const closed = hideNotRecruiting ? [] : arr.filter(u => TermLib.isClosed(u, SEMESTER.code));
+                const out = [...recruiting, ...pending, ...closed];
+                // With a field keyword, schools listing the field come first and schools
+                // mentioning it among restrictions last (stable: the order above is kept
+                // inside each group).
+                if (filters.areaKeyword && filters.areaKeyword.trim()) {
+                    const rank = (u) => RequirementsLib.KEYWORD_GROUP_RANK[RequirementsLib.areaKeywordMatch(u, filters.areaKeyword)] ?? 9;
+                    out.sort((a, b) => rank(a) - rank(b));
+                }
+                return out;
+            }, [filteredUniversities, sortBy, hideNotRecruiting, filters.areaKeyword]);
 
             // ---- modal navigation (T1-B) -------------------------------------------
             const modalIdx = useMemo(() => {
@@ -2889,14 +2987,14 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
             // Active filter chips (T1-A) — MUST be declared before any early return
             // so the hook order stays stable across loading/error/loaded renders.
-            const activeChips = useMemo(() => buildActiveChips(filters), [filters]);
+            const activeChips = useMemo(() => buildActiveChips(filters, t), [filters, lang]);
 
             // ---- early-return states ------------------------------------------------
             if (loading) {
                 return (
                     <div className="loading-state">
                         <div className="spinner"></div>
-                        <p>Loading data…</p>
+                        <p>{t('Loading data…')}</p>
                     </div>
                 );
             }
@@ -2904,9 +3002,9 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 return (
                     <div className="error-state">
                         <div className="error-state-icon" aria-hidden="true"><IconAlert /></div>
-                        <div className="error-state-text">Failed to load data.</div>
+                        <div className="error-state-text">{t('Failed to load data.')}</div>
                         <div className="error-state-detail">{error}</div>
-                        <button className="error-retry-btn" onClick={loadData}>Try again</button>
+                        <button className="error-retry-btn" onClick={loadData}>{t('Try again')}</button>
                     </div>
                 );
             }
@@ -2920,31 +3018,31 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
             // ============================== RENDER ===================================
             return (
-                <>
-                    <a href="#main" className="skip-link">Skip to content</a>
+                <LangContext.Provider value={lang}>
+                    <a href="#main" className="skip-link">{t('Skip to content')}</a>
 
                     <header className="site-header">
                         <div className="site-header__inner">
-                            <a href="#" className="site-header__brand-group" aria-label="Home">
+                            <a href="#" className="site-header__brand-group" aria-label={t('Home')}>
                                 <img
                                     src="/assets/yonsei-logo.png"
                                     alt="Yonsei University"
                                     className="site-header__logo"
                                     translate="no" />
                                 <div className="site-header__org-text">
-                                    <strong>{IS_SEASONAL ? '계절학기 해외파견 배정 가능 대학' : `${SEMESTER.korean} 해외파견 배정 가능 대학`}</strong>
+                                    <strong>{IS_SEASONAL ? t('Seasonal Program Host Universities') : (lang === 'ko' ? `${SEMESTER.korean} 해외파견 배정 가능 대학` : `${SEMESTER.full} Host Universities`)}</strong>
                                     <span translate="no">Yonsei University · Office of International Affairs</span>
                                 </div>
                             </a>
                             {IS_SEASONAL
                                 ? <a href="/" className="cross-nav">&larr; OIA UnivFinder</a>
-                                : <a href="/seasonal/" className="cross-nav">Summer/Winter Finder &rarr;</a>}
+                                : <a href="/seasonal/" className="cross-nav">{t('Summer/Winter Finder')} &rarr;</a>}
                             {HEADER_LINKS.length > 0 && (
-                                <nav className="site-nav" aria-label="Related links">
+                                <nav className="site-nav" aria-label={t('Related links')}>
                                     {HEADER_LINKS.map(l => (
                                         <a key={l.label} href={safeHttpUrl(l.url)} target="_blank" rel="noopener noreferrer"
                                             className="site-nav__tab">
-                                            {l.label}
+                                            {t.v(l.label)}
                                         </a>
                                     ))}
                                 </nav>
@@ -2954,20 +3052,24 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="site-header__external">
-                                OIA Official Website
+                                {t('OIA Official Website')}
                                 <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
                                     <path d="M3 3h6v6M3 9l6-6"
                                         stroke="currentColor" strokeWidth="1.5"
                                         strokeLinecap="round" strokeLinejoin="round" />
                                 </svg>
                             </a>
+                            <div className="lang-switch" role="group" aria-label="Language / 언어">
+                                <button type="button" lang="en" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
+                                <button type="button" lang="ko" aria-pressed={lang === 'ko'} onClick={() => setLang('ko')}>한국어</button>
+                            </div>
                         </div>
                     </header>
 
                     {boot && boot.mode === 'archived' && boot.meta && (
                         <div className="term-banner" role="status">
                             <div className="term-banner__inner">
-                                Archived: {SEMESTER.full} round (selection closed). For the current round, go to{' '}
+                                {t('Archived: {term} round (selection closed). For the current round, go to', { term: SEMESTER.full })}{' '}
                                 {/* 같은 사이트 안 학기 이동이라 새 창 규칙의 예외 (스펙 §5.3) */}
                                 <a href={`/${boot.meta.current_term}/`}>{semesterCodeToFullName(boot.meta.current_term)}</a>.
                             </div>
@@ -2976,7 +3078,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {boot && boot.mode === 'preview' && (
                         <div className="term-banner" role="status">
                             <div className="term-banner__inner">
-                                Preview: {SEMESTER.full} data is still being confirmed.
+                                {t('Preview: {term} data is still being confirmed.', { term: SEMESTER.full })}
                             </div>
                         </div>
                     )}
@@ -2985,32 +3087,32 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         <div className="hero__inner">
                             <div className="hero__top">
                                 <p className="hero__eyebrow">
-                                    {IS_SEASONAL ? 'Yonsei OIA · Seasonal Programs' : `Exchange University Finder · ${SEMESTER.full}`}
+                                    {IS_SEASONAL ? `Yonsei OIA · ${t('Seasonal Programs')}` : `${t('Exchange University Finder')} · ${SEMESTER.full}`}
                                 </p>
                                 {visits && (
-                                    <div className="hero__counter" aria-label="Visitor count">
+                                    <div className="hero__counter" aria-label={t('Visitor count')}>
                                         <span className="hero__counter-item">
-                                            <span className="hero__counter-label">TODAY</span>
+                                            <span className="hero__counter-label">{t('TODAY')}</span>
                                             <strong>{visits.today.toLocaleString()}</strong>
                                         </span>
                                         <span className="hero__counter-sep" aria-hidden="true">·</span>
                                         <span className="hero__counter-item">
-                                            <span className="hero__counter-label">TOTAL</span>
+                                            <span className="hero__counter-label">{t('TOTAL')}</span>
                                             <strong>{visits.total.toLocaleString()}</strong>
                                         </span>
                                     </div>
                                 )}
                             </div>
                             <h1 id="page-title" className="hero__title">
-                                {IS_SEASONAL ? (seasonalConfig.season_label || 'Seasonal Program') : '해외파견 프로그램 배정 가능 대학'}
+                                {IS_SEASONAL ? (seasonalConfig.season_label || t('Seasonal Program')) : t('Host Universities for Outbound Exchange')}
                             </h1>
                             <p className="hero__subtitle">
-                                {IS_SEASONAL ? 'Seasonal Program Finder' : 'List of Host Universities for Yonsei Outbound Exchange Program'}
+                                {IS_SEASONAL ? t('Seasonal Program Finder') : t('List of Host Universities for Yonsei Outbound Exchange Program')}
                             </p>
                             <p className="hero__lede">
                                 {IS_SEASONAL
-                                    ? 'Short-term Summer and Winter programs at Yonsei OIA partner universities, separate from the regular semester exchange. Search by university or program name, and open a program for fees, scholarship, and eligibility details.'
-                                    : '연세대학교 국제처가 운영하는 교환학생 프로그램에서 지원 가능한 해외 파트너 대학 명단입니다. 대륙·언어·학점·어학 요건으로 좁혀 검색하고, 관심 학교는 즐겨찾기에 담아 비교해 보세요.'}
+                                    ? t('Short-term Summer and Winter programs at Yonsei OIA partner universities, separate from the regular semester exchange. Search by university or program name, and open a program for fees, scholarship, and eligibility details.')
+                                    : t('Partner universities open to applicants in the exchange programs run by the Office of International Affairs, Yonsei University. Narrow the list by continent, language, GPA and language scores, and star the schools you want to compare.')}
                             </p>
                             <dl className="hero__meta">
                                 {IS_SEASONAL ? (
@@ -3018,21 +3120,21 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                     // (is_live === false) — the list itself is already hidden below.
                                     seasonalConfig && seasonalConfig.is_live === false ? null : (
                                     <>
-                                        <div><dt>Programs</dt><dd>{programs.length}</dd></div>
-                                        <div><dt>Quota</dt><dd>{programs.reduce((s,p)=>s+(Number(p.quota)||0), 0)}</dd></div>
-                                        <div><dt>Countries</dt><dd>{new Set(programs.map(p=>p.country).filter(Boolean)).size}</dd></div>
+                                        <div><dt>{t('Programs')}</dt><dd>{programs.length}</dd></div>
+                                        <div><dt>{t('Quota')}</dt><dd>{programs.reduce((s,p)=>s+(Number(p.quota)||0), 0)}</dd></div>
+                                        <div><dt>{t('Countries')}</dt><dd>{new Set(programs.map(p=>p.country).filter(Boolean)).size}</dd></div>
                                     </>
                                     )
                                 ) : (
                                     <>
-                                        <div><dt>Total</dt><dd>{stats.total}</dd></div>
-                                        <div><dt>Quota</dt><dd>{stats.quotaKnown ? stats.totalQuota : 'TBA'}</dd></div>
-                                        <div><dt>Countries</dt><dd>{stats.countries}</dd></div>
-                                        <div><dt>Americas</dt><dd>{stats.americas}</dd></div>
-                                        <div><dt>Asia/Oceania</dt><dd>{stats.asiaOceania}</dd></div>
-                                        <div><dt>Europe</dt><dd>{stats.europe}</dd></div>
-                                        <div><dt>English</dt><dd>{stats.english}</dd></div>
-                                        <div><dt>Non-English</dt><dd>{stats.nonEnglish}</dd></div>
+                                        <div><dt>{t('Total')}</dt><dd>{stats.total}</dd></div>
+                                        <div><dt>{t('Quota')}</dt><dd>{stats.quotaKnown ? stats.totalQuota : t('TBA')}</dd></div>
+                                        <div><dt>{t('Countries')}</dt><dd>{stats.countries}</dd></div>
+                                        <div><dt>{t.v('Americas')}</dt><dd>{stats.americas}</dd></div>
+                                        <div><dt>{t.v('Asia/Oceania')}</dt><dd>{stats.asiaOceania}</dd></div>
+                                        <div><dt>{t.v('Europe')}</dt><dd>{stats.europe}</dd></div>
+                                        <div><dt>{t.v('English')}</dt><dd>{stats.english}</dd></div>
+                                        <div><dt>{t.v('Non-English')}</dt><dd>{stats.nonEnglish}</dd></div>
                                     </>
                                 )}
                             </dl>
@@ -3043,21 +3145,21 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         <div className="notice-inner">
                             {IS_SEASONAL ? (
                                 <>
-                                    <p>
+                                    {lang === 'ko' && <p>
                                         <strong>유의사항:</strong> 이 목록은 하계(Summer)·동계(Winter) 계절학기 프로그램으로, 정규 학기 교환학생(Regular semester exchange)과는 별도로 운영됩니다. 학비, 장학금, 마감일 등 세부 조건은 변경될 수 있으니 지원 전 국제처 공지사항을 통해 최종 확인하시기 바랍니다.
-                                    </p>
-                                    <p>
+                                    </p>}
+                                    {lang !== 'ko' && <p>
                                         <strong>Notice:</strong> This list shows short-term Summer and Winter seasonal programs, separate from the regular semester exchange. Program fees, scholarships, and deadlines are subject to change; please confirm final details through the OIA notice board before applying.
-                                    </p>
+                                    </p>}
                                 </>
                             ) : (
                                 <>
-                                    <p>
+                                    {lang === 'ko' && <p>
                                         <strong>유의사항:</strong> 연세대학교 국제처와 교환학생 협정을 맺은 해외 대학 목록입니다. 일부 단과대학 단독 교환 프로그램을 운영하는 대학은 검색되지 않을 수 있으므로, 해당 경우는 소속 단과대학으로 문의 바랍니다. 교환대학의 모집 인원, 지원 자격, 세부 조건은 매 학기 변경될 수 있습니다. 또한, 여기에 안내된 어학 성적 및 GPA 기준은 최소 요건이며, 최종 선발 여부는 상대교의 심사를 통해 결정됩니다.
-                                    </p>
-                                    <p>
+                                    </p>}
+                                    {lang !== 'ko' && <p>
                                         <strong>Notice:</strong> This list shows OIA partner universities with student exchange agreements through Yonsei University's Office of International Affairs. Some colleges or departments that operate exchange programs exclusively may not appear in this list; in such cases, please contact your college or department for further information. Exchange conditions may change each semester. The language proficiency and GPA requirements listed here represent the minimum requirements; final admission decisions are made by the host institution.
-                                    </p>
+                                    </p>}
                                     {usingMock && (
                                         <p style={{marginTop:8, color:'#a06000'}}>
                                             <strong>(개발 모드)</strong> 현재 mock 데이터로 동작 중입니다. Google Sheets URL이 코드에 설정되지 않았습니다.
@@ -3076,18 +3178,18 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             <div className="first-visit-banner">
                                 <span className="first-visit-icon" aria-hidden="true"><IconLightbulb /></span>
                                 <span className="first-visit-text">
-                                    <strong>New here?</strong> Set your <strong>Student Type, Language, and GPA</strong> below to narrow the list quickly. Star ☆ the schools you want to keep.
+                                    <strong>{t('New here?')}</strong> {t('Set your Student Type, Language, and GPA below to narrow the list quickly. Star ☆ the schools you want to keep.')}
                                 </span>
-                                <button className="first-visit-close" onClick={dismissFirstVisitBanner} aria-label="Dismiss tip">×</button>
+                                <button className="first-visit-close" onClick={dismissFirstVisitBanner} aria-label={t('Dismiss tip')}>×</button>
                             </div>
                         )}
 
                         {/* ===== Mobile filter trigger (T2-H) ===== */}
                         <button className="mobile-filter-trigger"
                             onClick={() => setIsFilterDrawerOpen(true)}
-                            aria-label="Open filters">
+                            aria-label={t('Open filters')}>
                             <span className="mobile-filter-trigger-icon" aria-hidden="true"><IconFilter /></span>
-                            Filters
+                            {t('Filters')}
                             {activeChips.length > 0 && (
                                 <span className="mobile-filter-trigger-count">{activeChips.length}</span>
                             )}
@@ -3102,22 +3204,22 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         {/* ===== Filter Panel (drawer on mobile, inline on desktop) ===== */}
                         <section className={`filter-panel ${isFilterDrawerOpen ? 'is-open' : ''}`}>
                             <div className="filter-drawer-header">
-                                <span className="filter-drawer-title">Filters</span>
+                                <span className="filter-drawer-title">{t('Filters')}</span>
                                 <button className="filter-drawer-close"
                                     onClick={() => setIsFilterDrawerOpen(false)}
-                                    aria-label="Close filters">
+                                    aria-label={t('Close filters')}>
                                     ×
                                 </button>
                             </div>
                             {/* Student Type */}
                             <div className="filter-section">
-                                <span className="filter-label" id="fl-student-type">Student Type</span>
+                                <span className="filter-label" id="fl-student-type">{t('Student Type')}</span>
                                 <div className="filter-group" role="group" aria-labelledby="fl-student-type">
-                                    {['Undergraduate','Graduate'].map(t => (
-                                        <button key={t}
-                                            className={`filter-btn ${filters.studentType===t?'active':''}`}
-                                            onClick={() => setFilters(p => ({...p, studentType: p.studentType===t?'':t}))}>
-                                            {t}
+                                    {['Undergraduate','Graduate'].map(st => (
+                                        <button key={st}
+                                            className={`filter-btn ${filters.studentType===st?'active':''}`}
+                                            onClick={() => setFilters(p => ({...p, studentType: p.studentType===st?'':st}))}>
+                                            {t.v(st)}
                                         </button>
                                     ))}
                                 </div>
@@ -3125,13 +3227,13 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
                             {/* Language Region */}
                             <div className="filter-section">
-                                <span className="filter-label" id="fl-language-region">Language Region (Select One)</span>
+                                <span className="filter-label" id="fl-language-region">{t('Language Region (Select One)')}</span>
                                 <div className="filter-group" role="group" aria-labelledby="fl-language-region">
-                                    {['English','Non-English'].map(t => (
-                                        <button key={t}
-                                            className={`filter-btn ${filters.languageRegion===t?'active':''}`}
-                                            onClick={() => setFilters(p => ({...p, languageRegion: p.languageRegion===t?'':t}))}>
-                                            {t}
+                                    {['English','Non-English'].map(lr => (
+                                        <button key={lr}
+                                            className={`filter-btn ${filters.languageRegion===lr?'active':''}`}
+                                            onClick={() => setFilters(p => ({...p, languageRegion: p.languageRegion===lr?'':lr}))}>
+                                            {t.v(lr)}
                                         </button>
                                     ))}
                                 </div>
@@ -3141,7 +3243,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                 SEMESTER_CODE). Single-select: combining lengths is a union and
                                 reads as a wrong count, so picking one clears the other. */}
                             <div className="filter-section">
-                                <span className="filter-label" id="fl-term">Exchange Term &amp; Length (select one)</span>
+                                <span className="filter-label" id="fl-term">{t('Exchange Term & Length (select one)')}</span>
                                 <div className="filter-group" role="group" aria-labelledby="fl-term">
                                     {TermLib.semesterOptions(SEMESTER.code).map(opt => (
                                         <button key={opt.key}
@@ -3152,7 +3254,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                                 next[opt.key] = !p[opt.key];
                                                 return next;
                                             })}>
-                                            {opt.label}
+                                            {t.v(opt.label)}
                                         </button>
                                     ))}
                                 </div>
@@ -3160,23 +3262,23 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
                             {/* Continent & Country */}
                             <div className="filter-section">
-                                <span className="filter-label">Continent &amp; Country</span>
+                                <span className="filter-label">{t('Continent & Country')}</span>
                                 <div className="input-group">
                                     <div className="input-field">
-                                        <label htmlFor="f-continent">Continent</label>
+                                        <label htmlFor="f-continent">{t('Continent')}</label>
                                         <select id="f-continent" value={filters.continent}
                                             onChange={(e)=>setFilters(p=>({...p, continent:e.target.value, country:'', university:''}))}>
-                                            <option value="">All Continents</option>
+                                            <option value="">{t('All Continents')}</option>
                                             {continentOptions.map(c => (
-                                                <option key={c} value={c}>{c}</option>
+                                                <option key={c} value={c}>{t.v(c)}</option>
                                             ))}
                                         </select>
                                     </div>
                                     <div className="input-field">
-                                        <label htmlFor="f-country">Country</label>
+                                        <label htmlFor="f-country">{t('Country')}</label>
                                         <select id="f-country" value={filters.country}
                                             onChange={(e)=>setFilters(p=>({...p, country:e.target.value, university:''}))}>
-                                            <option value="">All Countries</option>
+                                            <option value="">{t('All Countries')}</option>
                                             {filteredCountries.map(c => (
                                                 <option key={c} value={c}>{c}</option>
                                             ))}
@@ -3187,17 +3289,17 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
                             {/* University Search */}
                             <div className="filter-section">
-                                <label className="filter-label" htmlFor="f-university">Search University</label>
+                                <label className="filter-label" htmlFor="f-university">{t('Search University')}</label>
                                 <div className="input-field">
                                     <select id="f-university" value={filters.university}
                                         onChange={(e)=>setFilters(p=>({...p, university:e.target.value}))}>
-                                        <option value="">All Universities</option>
+                                        <option value="">{t('All Universities')}</option>
                                         {universityNameOptions.filter(Boolean).map(n => <option key={n} value={n}>{n}</option>)}
                                     </select>
                                 </div>
                                 <div className="input-field" style={{marginTop:10}}>
-                                    <input type="text" placeholder="Type university or country to search…"
-                                        aria-label="Search university by name or country"
+                                    <input type="text" placeholder={t('Type university or country to search…')}
+                                        aria-label={t('Search university by name or country')}
                                         autoComplete="off" spellCheck={false}
                                         value={filters.universitySearch}
                                         onChange={(e)=>setFilters(p=>({...p, universitySearch:e.target.value}))} />
@@ -3206,29 +3308,29 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
                             {/* My Qualifications */}
                             <div className="filter-section">
-                                <span className="filter-label">My Qualifications</span>
+                                <span className="filter-label">{t('My Qualifications')}</span>
                                 <div className="input-group">
                                     <div className="input-field">
-                                        <label htmlFor="f-gpa">GPA (4.3 scale)</label>
+                                        <label htmlFor="f-gpa">{t('GPA (4.3 scale)')}</label>
                                         <input id="f-gpa" type="number" step="0.01" min="0" max="4.3"
                                             inputMode="decimal"
-                                            placeholder="e.g., 3.5"
+                                            placeholder={t('e.g., {x}', { x: '3.5' })}
                                             value={filters.gpa}
                                             onChange={(e)=>setFilters(p=>({...p, gpa:e.target.value}))} />
                                         {gpaWarning && <div className="warning-text" role="alert">{gpaWarning}</div>}
                                     </div>
 
                                     {filters.languageRegion === 'English' && (
-                                        <div className="filter-group toefl-scale" role="group" aria-label="TOEFL score scale">
+                                        <div className="filter-group toefl-scale" role="group" aria-label={t('TOEFL score scale')}>
                                             <button className={`filter-btn ${filters.toeflScale !== 'revised' ? 'active' : ''}`}
                                                 aria-pressed={filters.toeflScale !== 'revised'}
                                                 onClick={() => setFilters(p => ({ ...p, toeflScale: 'previous' }))}>
-                                                Previous TOEFL (0–120)
+                                                {t('Previous TOEFL (0–120)')}
                                             </button>
                                             <button className={`filter-btn ${filters.toeflScale === 'revised' ? 'active' : ''}`}
                                                 aria-pressed={filters.toeflScale === 'revised'}
                                                 onClick={() => setFilters(p => ({ ...p, toeflScale: 'revised' }))}>
-                                                Revised TOEFL (1.0–6.0)
+                                                {t('Revised TOEFL (1.0–6.0)')}
                                             </button>
                                         </div>
                                     )}
@@ -3236,7 +3338,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                     {filters.languageRegion === 'English' && filters.toeflScale !== 'revised' && (
                                         <div className="input-field">
                                             <label htmlFor="f-toefl">TOEFL iBT</label>
-                                            <input id="f-toefl" type="number" min="0" max="120" placeholder="e.g., 90"
+                                            <input id="f-toefl" type="number" min="0" max="120" placeholder={t('e.g., {x}', { x: '90' })}
                                                 inputMode="numeric"
                                                 value={filters.toefl}
                                                 onChange={(e)=>setFilters(p=>({...p, toefl:e.target.value}))} />
@@ -3249,12 +3351,12 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                             const warn = RequirementsLib.revisedBandWarning(filters[k]);
                                             return (
                                                 <div key={k} className={`input-field ${s === 'overall' ? '' : 'input-field--band'}`}>
-                                                    <label htmlFor={`f-${k}`}>{s === 'overall' ? 'Revised TOEFL overall' : `${REVISED_TOEFL_LABELS[s]} (optional)`}</label>
+                                                    <label htmlFor={`f-${k}`}>{s === 'overall' ? t('Revised TOEFL overall') : t('{section} (optional)', { section: t.v(REVISED_TOEFL_LABELS[s]) })}</label>
                                                     <input id={`f-${k}`} type="number" min="1" max="6" step="0.5"
-                                                        inputMode="decimal" placeholder="e.g., 4.5"
+                                                        inputMode="decimal" placeholder={t('e.g., {x}', { x: '4.5' })}
                                                         value={filters[k]}
                                                         onChange={(e)=>setFilters(p=>({...p, [k]:e.target.value}))} />
-                                                    {warn && <div className="warning-text" role="alert">{warn}</div>}
+                                                    {warn && <div className="warning-text" role="alert">{t.v(warn)}</div>}
                                                 </div>
                                             );
                                         })}
@@ -3262,19 +3364,19 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                     {filters.languageRegion === 'Non-English' && (
                                         <>
                                             <div className="input-field">
-                                                <label htmlFor="f-lang">Language</label>
+                                                <label htmlFor="f-lang">{t('Language')}</label>
                                                 <select id="f-lang" value={filters.nonEnglishLanguage}
                                                     onChange={(e)=>setFilters(p=>({...p, nonEnglishLanguage:e.target.value, nonEnglishLevel:''}))}>
-                                                    <option value="">Select Language</option>
-                                                    {Object.keys(LANGUAGE_LEVEL_OPTIONS).map(l => <option key={l} value={l}>{l}</option>)}
+                                                    <option value="">{t('Select Language')}</option>
+                                                    {Object.keys(LANGUAGE_LEVEL_OPTIONS).map(l => <option key={l} value={l}>{t.v(l)}</option>)}
                                                 </select>
                                             </div>
                                             {filters.nonEnglishLanguage && (
                                                 <div className="input-field">
-                                                    <label htmlFor="f-lang-level">{filters.nonEnglishLanguage} Level</label>
+                                                    <label htmlFor="f-lang-level">{t('{language} Level', { language: t.v(filters.nonEnglishLanguage) })}</label>
                                                     <select id="f-lang-level" value={filters.nonEnglishLevel}
                                                         onChange={(e)=>setFilters(p=>({...p, nonEnglishLevel:e.target.value}))}>
-                                                        <option value="">Select Level</option>
+                                                        <option value="">{t('Select Level')}</option>
                                                         {LANGUAGE_LEVEL_OPTIONS[filters.nonEnglishLanguage].map(lv =>
                                                             <option key={lv} value={lv}>{lv}</option>)}
                                                     </select>
@@ -3288,7 +3390,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {/* Field of Study — major restriction boxes + free-text keyword (spec §5.3).
                                 '' = not confirmed yet; it is its own box so unknown schools stay in by default. */}
                             <div className="filter-section">
-                                <span className="filter-label" id="fl-major">Field of Study</span>
+                                <span className="filter-label" id="fl-major">{t('Field of Study')}</span>
                                 <div className="checkbox-list" role="group" aria-labelledby="fl-major">
                                     {RequirementsLib.MAJOR_OPTIONS.map(o => (
                                         <label key={o.label} className="checkbox-row">
@@ -3296,13 +3398,13 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                                 onChange={(e)=>setFilters(p=>({...p, majorRestriction: e.target.checked
                                                     ? [...p.majorRestriction.filter(v => v !== o.value), o.value]
                                                     : p.majorRestriction.filter(v => v !== o.value)}))} />
-                                            <span>{o.label}</span>
+                                            <span>{t.v(o.label)}</span>
                                         </label>
                                     ))}
                                 </div>
                                 <div className="input-field" style={{marginTop:10}}>
-                                    <label htmlFor="f-area">Field keyword</label>
-                                    <input id="f-area" type="text" placeholder="e.g., math, business, law"
+                                    <label htmlFor="f-area">{t('Field keyword')}</label>
+                                    <input id="f-area" type="text" placeholder={t('e.g., {x}', { x: lang === 'ko' ? '수학, 경영, law' : 'math, business, law' })}
                                         autoComplete="off" spellCheck={false}
                                         value={filters.areaKeyword}
                                         onChange={(e)=>setFilters(p=>({...p, areaKeyword:e.target.value}))} />
@@ -3315,22 +3417,22 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                     <label className="checkbox-row">
                                         <input type="checkbox" checked={filters.uicOnly}
                                             onChange={(e)=>setFilters(p=>({...p, uicOnly:e.target.checked, uicExclude:false}))} />
-                                        <span>UIC Exclusive Programs Only</span>
+                                        <span>{t('UIC Exclusive Programs Only')}</span>
                                     </label>
                                     <label className="checkbox-row">
                                         <input type="checkbox" checked={filters.uicExclude}
                                             onChange={(e)=>setFilters(p=>({...p, uicExclude:e.target.checked, uicOnly:false}))} />
-                                        <span>Exclude UIC Exclusive Programs</span>
+                                        <span>{t('Exclude UIC Exclusive Programs')}</span>
                                     </label>
                                     <label className="checkbox-row">
                                         <input type="checkbox" checked={filters.scholarshipOnly}
                                             onChange={(e)=>setFilters(p=>({...p, scholarshipOnly:e.target.checked}))} />
-                                        <span>Scholarship Available Only</span>
+                                        <span>{t('Scholarship Available Only')}</span>
                                     </label>
                                     <label className="checkbox-row">
                                         <input type="checkbox" checked={filters.updateOnly}
                                             onChange={(e)=>setFilters(p=>({...p, updateOnly:e.target.checked}))} />
-                                        <span style={{color:'#e83e8c'}}>Updated Universities Only</span>
+                                        <span style={{color:'#e83e8c'}}>{t('Updated Universities Only')}</span>
                                     </label>
                                 </div>
                             </div>
@@ -3338,44 +3440,44 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {/* Buttons: reset → view toggles → favorites actions → info */}
                             <div style={{display:'flex', justifyContent:'center', gap:10, marginTop:20, flexWrap:'wrap'}}>
                                 <button className="btn btn-secondary" onClick={clearAllFilters}>
-                                    Clear All Filters
+                                    {t('Clear All Filters')}
                                 </button>
                                 <button
                                     className={`btn ${showFavoritesOnly?'btn-primary':'btn-secondary'}`}
                                     onClick={()=>setShowFavoritesOnly(v=>!v)}>
-                                    {showFavoritesOnly ? '★ Showing Favorites' : '☆ Show Favorites Only'} ({favorites.length})
+                                    {showFavoritesOnly ? `★ ${t('Showing Favorites')}` : `☆ ${t('Show Favorites Only')}`} ({favorites.length})
                                 </button>
                                 <button
                                     className={`btn ${hideNotRecruiting?'btn-primary':'btn-secondary'}`}
                                     onClick={()=>setHideNotRecruiting(v=>!v)}>
-                                    {hideNotRecruiting ? 'Showing Recruiting Only' : 'Hide Not Recruiting'}
+                                    {hideNotRecruiting ? t('Showing Recruiting Only') : t('Hide Not Recruiting')}
                                 </button>
                                 {favorites.length > 0 && (
                                     <button className="btn btn-secondary btn-danger-text" onClick={clearAllFavorites}>
-                                        Clear All Favorites
+                                        {t('Clear All Favorites')}
                                     </button>
                                 )}
                                 <button className="btn btn-secondary" onClick={()=>setShowUpdateHistory(true)}>
                                     <span className="btn-icon" aria-hidden="true"><IconClipboard /></span>
-                                    Update History
+                                    {t('Update History')}
                                 </button>
                             </div>
                         </section>
 
                         {/* ===== Active Filter Chips (T1-A) ===== */}
                         {activeChips.length > 0 && (
-                            <div className="active-chips" role="region" aria-label="Active filters">
-                                <span className="active-chips-label">Active filters</span>
+                            <div className="active-chips" role="region" aria-label={t('Active filters')}>
+                                <span className="active-chips-label">{t('Active filters')}</span>
                                 {activeChips.map(chip => (
                                     <button key={chip.key} className="active-chip"
                                         onClick={() => removeChip(chip.reset)}
-                                        aria-label={`Remove ${chip.label} filter`}>
+                                        aria-label={t('Remove {label} filter', { label: chip.label })}>
                                         <span>{chip.label}</span>
                                         <span className="active-chip-x" aria-hidden="true">×</span>
                                     </button>
                                 ))}
                                 <button className="active-chip-clear" onClick={clearAllFilters}>
-                                    Clear all
+                                    {t('Clear all')}
                                 </button>
                             </div>
                         )}
@@ -3383,32 +3485,51 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         {/* ===== Action Bar ===== */}
                         <div className="action-bar">
                             <div className="result-count" aria-live="polite">
-                                Found <strong>{sortedUniversities.length}</strong> universities
-                                {filters.areaKeyword && filters.areaKeyword.trim() && (
-                                    <p className="keyword-caveat">Keyword search only checks the text we have; confirm with the host university.</p>
+                                {lang === 'ko'
+                                    ? <><strong>{sortedUniversities.length}</strong>개 대학</>
+                                    : <>Found <strong>{sortedUniversities.length}</strong> universities</>}
+                                {keywordActive && (
+                                    <div className="keyword-help">
+                                        {keywordInfo.translated && (
+                                            <p className="keyword-caveat">{t('Searching for: {terms}', { terms: keywordInfo.needles.join(', ') })}</p>
+                                        )}
+                                        {!keywordInfo.needles.length && (
+                                            <p className="keyword-caveat">{t('No English field name found for this word. Try an English term (e.g., law, business).')}</p>
+                                        )}
+                                        <p className="keyword-caveat">{t('Schools listing the field come first. "Mentioned in restrictions" means the field may be closed or limited; open the school to check.')}</p>
+                                        {openUnlistedCount > 0 && (
+                                            <button type="button" className="keyword-more" aria-pressed={showOpenUnlisted}
+                                                onClick={() => setShowOpenUnlisted(v => !v)}>
+                                                {showOpenUnlisted
+                                                    ? t('Hide the {n} schools open to all majors that do not list this field', { n: openUnlistedCount })
+                                                    : t('Also show {n} schools open to all majors that do not list this field', { n: openUnlistedCount })}
+                                            </button>
+                                        )}
+                                        <p className="keyword-caveat">{t('Keyword search only checks the text we have; confirm with the host university.')}</p>
+                                    </div>
                                 )}
                             </div>
                             <div className="action-buttons">
-                                <select className="sort-select" aria-label="Sort universities"
+                                <select className="sort-select" aria-label={t('Sort universities')}
                                     value={sortBy} onChange={(e)=>setSortBy(e.target.value)}>
-                                    <option value="quota-desc">Quota (High to Low)</option>
-                                    <option value="quota-asc">Quota (Low to High)</option>
-                                    <option value="name-asc">University Name (A-Z)</option>
-                                    <option value="name-desc">University Name (Z-A)</option>
-                                    <option value="toefl-asc">TOEFL (Low to High)</option>
-                                    <option value="toefl-desc">TOEFL (High to Low)</option>
-                                    <option value="gpa-asc">GPA (Low to High)</option>
-                                    <option value="gpa-desc">GPA (High to Low)</option>
+                                    <option value="quota-desc">{t('Quota (High to Low)')}</option>
+                                    <option value="quota-asc">{t('Quota (Low to High)')}</option>
+                                    <option value="name-asc">{t('University Name (A-Z)')}</option>
+                                    <option value="name-desc">{t('University Name (Z-A)')}</option>
+                                    <option value="toefl-asc">{t('TOEFL (Low to High)')}</option>
+                                    <option value="toefl-desc">{t('TOEFL (High to Low)')}</option>
+                                    <option value="gpa-asc">{t('GPA (Low to High)')}</option>
+                                    <option value="gpa-desc">{t('GPA (High to Low)')}</option>
                                 </select>
                                 <button type="button" className="btn btn-secondary"
                                     onClick={exportToPDF}
                                     disabled={sortedUniversities.length === 0 || exporting !== null}>
-                                    {exporting === 'pdf' ? 'Preparing…' : 'Download PDF'}
+                                    {exporting === 'pdf' ? t('Preparing…') : t('Download PDF')}
                                 </button>
                                 <button type="button" className="btn btn-secondary"
                                     onClick={exportToExcel}
                                     disabled={sortedUniversities.length === 0 || exporting !== null}>
-                                    {exporting === 'excel' ? 'Preparing…' : 'Download Excel'}
+                                    {exporting === 'excel' ? t('Preparing…') : t('Download Excel')}
                                 </button>
                             </div>
                         </div>
@@ -3418,7 +3539,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             <div className="empty-state">
                                 <div className="empty-state-icon" aria-hidden="true"><IconSearch /></div>
                                 <div className="empty-state-text">
-                                    No universities match your criteria. Try adjusting your filters.
+                                    {t('No universities match your criteria. Try adjusting your filters.')}
                                 </div>
                             </div>
                         ) : (
@@ -3428,7 +3549,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                         key={favKey(u)} u={u}
                                         isFavorited={favorites.includes(favKey(u))}
                                         onToggleFavorite={() => toggleFavorite(favKey(u))}
-                                        onOpenDetail={() => setSelectedUniversity(u)} />
+                                        onOpenDetail={() => setSelectedUniversity(u)}
+                                        keywordMatch={keywordActive ? RequirementsLib.areaKeywordMatch(u, filters.areaKeyword) : ''} />
                                 ))}
                             </div>
                         )}
@@ -3489,7 +3611,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             }} />
                     ))}
 
-                    <button className={`scroll-to-top ${showScrollTop?'visible':''}`} onClick={scrollToTop} aria-label="Scroll to top">
+                    <button className={`scroll-to-top ${showScrollTop?'visible':''}`} onClick={scrollToTop} aria-label={t('Scroll to top')}>
                         ↑
                     </button>
 
@@ -3508,7 +3630,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             <a href="/terms" target="_blank" rel="noopener noreferrer">이용안내 Terms of Use</a>
                         </p>
                     </footer>
-                </>
+                </LangContext.Provider>
             );
         }
 
@@ -3525,16 +3647,27 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         }
 
         function LabelTag({ label, size }) {
+            const t = useT();
             const s = UF.labelStyle(label);
             return (
                 <span className={`label-tag ${size==='large'?'large':''}`}
                       style={{ background: s.bg, color: s.color, border: s.border }}>
-                    {label}
+                    {t.v(label)}
                 </span>
             );
         }
 
-        function UniversityCard({ u, isFavorited, onToggleFavorite, onOpenDetail }) {
+        // Field keyword result tags (one per group, lib areaKeywordMatch).
+        const KEYWORD_TAGS = {
+            available: { cls: 'is-available', text: 'Listed as available' },
+            mentioned: { cls: 'is-mentioned', text: 'Mentioned in admission notes' },
+            'open-unlisted': { cls: 'is-mentioned', text: 'Open to all majors; field not listed' },
+            restricted: { cls: 'is-restricted', text: 'Mentioned in restrictions; check details' },
+        };
+
+        function UniversityCard({ u, isFavorited, onToggleFavorite, onOpenDetail, keywordMatch }) {
+            const t = useT();
+            const kwTag = KEYWORD_TAGS[keywordMatch];
             const isEnglish = u.language1 === 'English';
             return (
                 <div className={`university-card ${isFavorited?'favorited':''} ${TermLib.isClosed(u, SEMESTER.code)?'is-norecruit':''}`}>
@@ -3550,9 +3683,9 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         <div className="card-actions">
                             <button className={`icon-btn ${isFavorited?'active':''}`}
                                 onClick={onToggleFavorite}
-                                aria-label={isFavorited ? `Remove ${u.name} from favorites` : `Add ${u.name} to favorites`}
+                                aria-label={isFavorited ? t('Remove {name} from favorites', { name: u.name }) : t('Add {name} to favorites', { name: u.name })}
                                 aria-pressed={isFavorited}
-                                title="Favorite">
+                                title={t('Favorite')}>
                                 {isFavorited?'★':'☆'}
                             </button>
                         </div>
@@ -3568,54 +3701,61 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {(() => {
                                 const s = slotsDisplay(u, 'Not recruiting this term');
                                 if (s.kind === 'quota') return <>{u.quota} {u.quotaUnit ? `(${u.quotaUnit})` : ''}</>;
-                                return <span className={s.kind === 'pending' ? 'yz-pending-badge' : 'yz-norecruit-badge'}>{s.label}</span>;
+                                return <span className={s.kind === 'pending' ? 'yz-pending-badge' : 'yz-norecruit-badge'}>{t.v(s.label)}</span>;
                             })()}
                         </div>
                         <div className="meta-item">
                             <span className="meta-icon" aria-hidden="true"><IconMessage /></span>
-                            {[u.language1, u.language2].filter(Boolean).join(', ') || '—'}
+                            {[u.language1, u.language2].filter(Boolean).map(l => t.v(l)).join(', ') || '—'}
                         </div>
                     </div>
 
                     <div className="card-specs">
                         <div className="spec-item">
-                            <div className="spec-label">{isEnglish ? 'TOEFL iBT' : 'Language Requirement'}</div>
+                            <div className="spec-label">{isEnglish ? 'TOEFL iBT' : t('Language Requirement')}</div>
                             <div className="spec-value" style={{fontSize: isEnglish?14:12}}>
                                 {isEnglish
-                                    ? (u.toefl ?? 'Not specified')
-                                    : (u.lang2Level || u.language2 || 'Not specified')}
+                                    ? (u.toefl ?? t('Not specified'))
+                                    : (u.lang2Level || t.v(u.language2) || t('Not specified'))}
                             </div>
                         </div>
                         <div className="spec-item">
-                            <div className="spec-label">GPA Required (4.3)</div>
-                            <div className="spec-value">{u.gpaRequired ?? 'Not specified'}</div>
+                            <div className="spec-label">{t('GPA Required (4.3)')}</div>
+                            <div className="spec-value">{u.gpaRequired ?? t('Not specified')}</div>
                         </div>
                         <div className="spec-item">
-                            <div className="spec-label">Semester Options</div>
+                            <div className="spec-label">{t('Semester Options')}</div>
                             <div className="spec-value" style={{fontSize:11}}>
                                 {[
-                                    u.fallOneSemester?'Fall 1-sem':null,
-                                    u.fallCalendarYear?'Fall 1-yr':null,
-                                    u.springOneSemester?'Spring 1-sem':null,
-                                    u.springCalendarYear?'Spring 1-yr':null,
-                                ].filter(Boolean).join(', ') || 'N/A'}
+                                    u.fallOneSemester?t('Fall 1-sem'):null,
+                                    u.fallCalendarYear?t('Fall 1-yr'):null,
+                                    u.springOneSemester?t('Spring 1-sem'):null,
+                                    u.springCalendarYear?t('Spring 1-yr'):null,
+                                ].filter(Boolean).join(', ') || t('N/A')}
                             </div>
                         </div>
                         <div className="spec-item">
-                            <div className="spec-label">Academic System</div>
-                            <div className="spec-value">{u.academicSystem || 'N/A'}</div>
+                            <div className="spec-label">{t('Academic System')}</div>
+                            <div className="spec-value">{t.v(u.academicSystem) || t('N/A')}</div>
+                        </div>
+                        <div className="spec-item spec-item-wide">
+                            <div className="spec-label">{t('Majors')}</div>
+                            <div className="spec-value">
+                                {t.v(RequirementsLib.majorLabel(u.majorRestriction))}
+                                {kwTag && <span className={`kw-tag ${kwTag.cls}`}>{t.v(kwTag.text)}</span>}
+                            </div>
                         </div>
                     </div>
 
                     <div style={{marginTop:15, display:'flex', gap:10}}>
                         <button className="btn btn-primary" style={{flex:1, fontSize:13, padding:'8px 12px'}}
                             onClick={onOpenDetail}>
-                            View Details
+                            {t('View Details')}
                         </button>
                         {u.website && (
                             <a href={safeHttpUrl(u.website)} target="_blank" rel="noopener noreferrer"
                                 className="btn btn-secondary" style={{flex:1, fontSize:13, padding:'8px 12px'}}>
-                                Website
+                                {t('Website')}
                             </a>
                         )}
                     </div>
@@ -3629,6 +3769,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         // card-specs, btn classes) but reads from `programs`, not `universities`.
         // =========================================================================
         function SeasonalMain({ programs, search, onSearchChange, onOpenDetail, seasonalConfig, onOpenUpdateHistory }) {
+            const t = useT();
             // ESP/VSP type filter — '' = all (mirrors the regular Student Type
             // toggle: single-select, click the active one again to clear).
             const [typeFilter, setTypeFilter] = useState('');
@@ -3650,9 +3791,9 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     <div className="empty-state" role="status">
                         <div className="empty-state-icon" aria-hidden="true"><IconCalendar /></div>
                         <div className="empty-state-text">
-                            <strong>{seasonalConfig.season_label || 'Seasonal Programs'}</strong>
+                            <strong>{seasonalConfig.season_label || t('Seasonal Programs')}</strong>
                             <div style={{marginTop: 8}}>
-                                The seasonal program list is being prepared. Please check back soon.
+                                {t('The seasonal program list is being prepared. Please check back soon.')}
                             </div>
                         </div>
                     </div>
@@ -3663,24 +3804,24 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 <>
                     <div className="filter-panel" style={{marginBottom: 20}}>
                         <div className="filter-section">
-                            <label className="filter-label" htmlFor="f-seasonal-search">Search University or Program</label>
+                            <label className="filter-label" htmlFor="f-seasonal-search">{t('Search University or Program')}</label>
                             <div className="input-field" style={{marginTop: 8}}>
                                 <input id="f-seasonal-search" type="text"
-                                    placeholder="Type university or program name…"
-                                    aria-label="Search seasonal programs by university or program name"
+                                    placeholder={t('Type university or program name…')}
+                                    aria-label={t('Search seasonal programs by university or program name')}
                                     autoComplete="off" spellCheck={false}
                                     value={search}
                                     onChange={(e) => onSearchChange(e.target.value)} />
                             </div>
                         </div>
                         <div className="filter-section">
-                            <span className="filter-label" id="fl-seasonal-type">Program Type</span>
+                            <span className="filter-label" id="fl-seasonal-type">{t('Program Type')}</span>
                             <div className="filter-group" role="group" aria-labelledby="fl-seasonal-type">
-                                {['ESP', 'VSP'].map(t => (
-                                    <button key={t}
-                                        className={`filter-btn ${typeFilter === t ? 'active' : ''}`}
-                                        onClick={() => setTypeFilter(prev => prev === t ? '' : t)}>
-                                        {t}
+                                {['ESP', 'VSP'].map(pt => (
+                                    <button key={pt}
+                                        className={`filter-btn ${typeFilter === pt ? 'active' : ''}`}
+                                        onClick={() => setTypeFilter(prev => prev === pt ? '' : pt)}>
+                                        {pt}
                                     </button>
                                 ))}
                             </div>
@@ -3689,11 +3830,13 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
                     <div className="action-bar">
                         <div className="result-count" aria-live="polite">
-                            Found <strong>{filtered.length}</strong> programs
+                            {t.lang === 'ko'
+                                ? <><strong>{filtered.length}</strong>개 프로그램</>
+                                : <>Found <strong>{filtered.length}</strong> programs</>}
                         </div>
                         {programs.some(p => p.updates && p.updates.length > 0) && (
                             <button className="btn btn-secondary" onClick={()=>onOpenUpdateHistory()}>
-                                Update History
+                                {t('Update History')}
                             </button>
                         )}
                     </div>
@@ -3702,7 +3845,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         <div className="empty-state">
                             <div className="empty-state-icon" aria-hidden="true"><IconSearch /></div>
                             <div className="empty-state-text">
-                                No programs match your search. Try a different keyword.
+                                {t('No programs match your search. Try a different keyword.')}
                             </div>
                         </div>
                     ) : (
@@ -3716,7 +3859,18 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             );
         }
 
+        // quota_unit is a fixed choice (slot / person), so the whole phrase is
+        // translated: Korean puts the unit straight after the number ("15명").
+        // Any other unit is shown as entered.
+        function quotaText(p, t) {
+            if (!p.quota) return t('TBA');
+            if (p.quota_unit === 'person') return t('{n} person', { n: p.quota });
+            if (p.quota_unit === 'slot') return t('{n} slot', { n: p.quota });
+            return `${p.quota} ${p.quota_unit || ''}`.trim();
+        }
+
         function SeasonalCard({ p, onOpenDetail }) {
+            const t = useT();
             const typeLabel = SeasonalLib.programTypeLabel(p.program_type);
             return (
                 <div className="university-card">
@@ -3725,7 +3879,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             <div style={{display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap'}}>
                                 <span>{p.university_name}</span>
                                 <span className={`seasonal-badge seasonal-badge--${p.program_type === 'VSP' ? 'vsp' : 'esp'}`}
-                                    title={typeLabel.full}>
+                                    title={t.v(typeLabel.full)}>
                                     {typeLabel.short}
                                 </span>
                             </div>
@@ -3738,7 +3892,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                         <span key={l} style={(function(s){return {
                                             background:s.bg, color:s.color, border:s.border,
                                             fontSize:11, fontWeight:700, padding:'2px 8px',
-                                            borderRadius:999, display:'inline-block'};})(UF.labelStyle(l))}>{l}</span>
+                                            borderRadius:999, display:'inline-block'};})(UF.labelStyle(l))}>{t.v(l)}</span>
                                     ))}
                                 </div>
                             )}
@@ -3760,24 +3914,24 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
                     <div className="card-specs">
                         <div className="spec-item">
-                            <div className="spec-label">Application Deadline</div>
-                            <div className="spec-value" style={{fontSize: 13}}>{p.application_deadline || 'TBA'}</div>
+                            <div className="spec-label">{t('Application Deadline')}</div>
+                            <div className="spec-value" style={{fontSize: 13}}>{t.v(p.application_deadline) || t('TBA')}</div>
                         </div>
                         <div className="spec-item">
-                            <div className="spec-label">Quota</div>
-                            <div className="spec-value">{p.quota ? `${p.quota} ${p.quota_unit || ''}`.trim() : 'TBA'}</div>
+                            <div className="spec-label">{t('Quota')}</div>
+                            <div className="spec-value">{quotaText(p, t)}</div>
                         </div>
                     </div>
 
                     <div style={{marginTop: 15, display: 'flex', gap: 10}}>
                         <button className="btn btn-primary" style={{flex: 1, fontSize: 13, padding: '8px 12px'}}
                             onClick={onOpenDetail}>
-                            View Details
+                            {t('View Details')}
                         </button>
                         {p.website && (
                             <a href={safeHttpUrl(p.website)} target="_blank" rel="noopener noreferrer"
                                 className="btn btn-secondary" style={{flex: 1, fontSize: 13, padding: '8px 12px'}}>
-                                Website
+                                {t('Website')}
                             </a>
                         )}
                     </div>
@@ -3869,6 +4023,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
         function DetailModal({ u, onClose, cameFromUpdateHistory, onBack, linkify,
                               onPrev, onNext, hasPrev, hasNext, modalIdx, modalTotal }) {
+            const t = useT();
             const [tab, setTab] = useState('eligibility');
             const modalRef = useModalFocus();
             const cover = u.content && u.content.cover_image_url;
@@ -3878,15 +4033,15 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const slotsText = slotsDisplay(u, `Not offered for ${SEMESTER.full}`).label;
             // Exchange terms: per season, which durations are offered (1 sem / 1 yr).
             const termRows = [
-                { season: 'Fall',   parts: [u.fallOneSemester && '1 sem', u.fallCalendarYear && '1 yr'].filter(Boolean) },
-                { season: 'Spring', parts: [u.springOneSemester && '1 sem', u.springCalendarYear && '1 yr'].filter(Boolean) },
+                { season: t('Fall'),   parts: [u.fallOneSemester && t('1 sem'), u.fallCalendarYear && t('1 yr')].filter(Boolean) },
+                { season: t('Spring'), parts: [u.springOneSemester && t('1 sem'), u.springCalendarYear && t('1 yr')].filter(Boolean) },
             ];
 
             const TABS = [
-                ['eligibility', 'Eligibility'],
-                ['about', 'About'],
-                ['media', 'Media'],
-                ['apply', 'Apply'],
+                ['eligibility', t('Eligibility')],
+                ['about', t('About')],
+                ['media', t('Media')],
+                ['apply', t('Apply')],
             ];
 
             return (
@@ -3901,33 +4056,33 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {isLogo && <img className="yz-cover-logo" src={cover} alt="" />}
                             {cameFromUpdateHistory && (
                                 <button className="modal-close-btn" onClick={onBack}
-                                    aria-label="Back to Update History" style={{right:50}}>←</button>
+                                    aria-label={t('Back to Update History')} style={{right:50}}>←</button>
                             )}
-                            <button className="modal-close-btn" onClick={onClose} aria-label="Close">×</button>
+                            <button className="modal-close-btn" onClick={onClose} aria-label={t('Close')}>×</button>
                             <div className="yz-cover-inner">
-                                <p className="yz-cover-eyebrow">{u.continent} · {u.country}</p>
+                                <p className="yz-cover-eyebrow">{t.v(u.continent)} · {u.country}</p>
                                 <h2 className="yz-cover-title">{u.name}</h2>
                             </div>
                             {credit && <div className="yz-cover-credit">{credit}</div>}
                         </div>
 
                         <dl className="yz-meta">
-                            <div className="yz-meta-stat"><dt>Slots</dt><dd>{slotsText}{u.termNote && <span className="yz-term-note">{u.termNote}</span>}</dd></div>
-                            <div className="yz-meta-stat"><dt>Language</dt><dd>{[u.language1,u.language2].filter(Boolean).join(' · ') || '—'}</dd></div>
+                            <div className="yz-meta-stat"><dt>{t('Slots')}</dt><dd>{t.v(slotsText)}{u.termNote && <span className="yz-term-note">{u.termNote}</span>}</dd></div>
+                            <div className="yz-meta-stat"><dt>{t('Language')}</dt><dd>{[u.language1,u.language2].filter(Boolean).map(l => t.v(l)).join(' · ') || '—'}</dd></div>
                             <div className="yz-meta-terms">
-                                <dt>Exchange terms</dt>
+                                <dt>{t('Exchange terms')}</dt>
                                 <dd>
                                     {termRows.map(r => (
                                         <span key={r.season} className="yz-term-row">
                                             <span className="yz-term-season">{r.season}</span>
                                             {r.parts.length
                                                 ? <span className="yz-term-dur">{r.parts.join(' · ')}</span>
-                                                : <span className="yz-term-dur is-none">Not offered</span>}
+                                                : <span className="yz-term-dur is-none">{t('Not offered')}</span>}
                                         </span>
                                     ))}
                                 </dd>
                             </div>
-                            <div className="yz-meta-sub"><dt>System</dt><dd>{u.academicSystem || 'N/A'}</dd></div>
+                            <div className="yz-meta-sub"><dt>{t('System')}</dt><dd>{t.v(u.academicSystem) || t('N/A')}</dd></div>
                         </dl>
 
                         <div className="yz-nav">
@@ -3948,16 +4103,16 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         <div className="modal-footer">
                             <div className="modal-nav-group">
                                 <button type="button" className="btn btn-secondary"
-                                    onClick={onPrev} disabled={!hasPrev} aria-label="Previous university (← key)">← Prev</button>
+                                    onClick={onPrev} disabled={!hasPrev} aria-label={t('Previous university (← key)')}>← {t('Prev')}</button>
                                 <span className="modal-nav-counter">
                                     {modalIdx >= 0 ? `${modalIdx + 1} / ${modalTotal}` : ''}
                                 </span>
                                 <button type="button" className="btn btn-secondary"
-                                    onClick={onNext} disabled={!hasNext} aria-label="Next university (→ key)">Next →</button>
+                                    onClick={onNext} disabled={!hasNext} aria-label={t('Next university (→ key)')}>{t('Next')} →</button>
                             </div>
                             {u.website && (
                                 <a href={safeHttpUrl(u.website)} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
-                                    Visit Website
+                                    {t('Visit Website')}
                                 </a>
                             )}
                         </div>
@@ -3972,6 +4127,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         // regular DetailModal for a consistent look; no tabs (single scroll body).
         // =========================================================================
         function SeasonalDetailModal({ p, onClose }) {
+            const t = useT();
             const modalRef = useModalFocus();
             const typeLabel = SeasonalLib.programTypeLabel(p.program_type);
             const cover = p.cover_image_url;
@@ -3990,51 +4146,51 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                 backgroundImage: `linear-gradient(180deg, rgba(15,20,25,0.20) 0%, rgba(15,20,25,0.70) 100%), url('${cover}')`,
                             } : undefined}>
                             {isLogo && <img className="yz-cover-logo" src={cover} alt="" />}
-                            <button className="modal-close-btn" onClick={onClose} aria-label="Close">×</button>
+                            <button className="modal-close-btn" onClick={onClose} aria-label={t('Close')}>×</button>
                             <div className="yz-cover-inner">
-                                <p className="yz-cover-eyebrow">{p.continent} · {p.country} · {typeLabel.short}</p>
+                                <p className="yz-cover-eyebrow">{t.v(p.continent)} · {p.country} · {typeLabel.short}</p>
                                 <h2 className="yz-cover-title">{p.university_name}</h2>
                             </div>
                             {p.cover_image_credit && <div className="yz-cover-credit">{p.cover_image_credit}</div>}
                         </div>
 
                         <dl className="yz-meta">
-                            <div className="yz-meta-stat"><dt>Program</dt><dd style={{fontSize:15}}>{p.program_name}</dd></div>
-                            <div className="yz-meta-stat"><dt>Quota</dt><dd>{p.quota ? `${p.quota} ${p.quota_unit || ''}`.trim() : 'TBA'}</dd></div>
-                            <div className="yz-meta-sub"><dt>Program Dates</dt><dd>{p.program_dates || 'TBA'}</dd></div>
-                            <div className="yz-meta-sub"><dt>Application Deadline</dt><dd>{p.application_deadline || 'TBA'}</dd></div>
+                            <div className="yz-meta-stat"><dt>{t('Program')}</dt><dd style={{fontSize:15}}>{p.program_name}</dd></div>
+                            <div className="yz-meta-stat"><dt>{t('Quota')}</dt><dd>{quotaText(p, t)}</dd></div>
+                            <div className="yz-meta-sub"><dt>{t('Program Dates')}</dt><dd>{t.v(p.program_dates) || t('TBA')}</dd></div>
+                            <div className="yz-meta-sub"><dt>{t('Application Deadline')}</dt><dd>{t.v(p.application_deadline) || t('TBA')}</dd></div>
                         </dl>
 
                         <div className="yz-body modal-body">
                             {p.notes && (
                                 <div className="yz-sect">
                                     <div className="yz-sect-head">
-                                        <p className="yz-sect-label">Notice</p>
-                                        <h3 className="yz-sect-title">From OIA</h3>
+                                        <p className="yz-sect-label">{t('Notice')}</p>
+                                        <h3 className="yz-sect-title">{t('From OIA')}</h3>
                                     </div>
                                     <div className="yz-prose" style={{whiteSpace:'pre-line'}}><p>{p.notes}</p></div>
                                 </div>
                             )}
                             <div className="yz-sect">
                                 <div className="yz-sect-head">
-                                    <p className="yz-sect-label">Cost</p>
-                                    <h3 className="yz-sect-title">Fees &amp; scholarship</h3>
+                                    <p className="yz-sect-label">{t('Cost')}</p>
+                                    <h3 className="yz-sect-title">{t('Fees & scholarship')}</h3>
                                 </div>
                                 <div className="yz-req-grid">
                                     <div className="yz-req">
-                                        <p className="yz-req-label">Program fees{p.currency ? ` (${p.currency})` : ''}</p>
+                                        <p className="yz-req-label">{t('Program fees')}{p.currency ? ` (${p.currency})` : ''}</p>
                                         <p className="yz-req-value muted" style={{whiteSpace:'pre-line'}}>
-                                            {p.program_fees || 'Not specified'}
+                                            {p.program_fees || t('Not specified')}
                                         </p>
                                     </div>
                                     <div className="yz-req">
-                                        <p className="yz-req-label">Scholarship</p>
+                                        <p className="yz-req-label">{t('Scholarship')}</p>
                                         {scholarship.length > 0 ? (
                                             scholarship.map((line, i) => (
                                                 <p key={i} className="yz-req-value muted" style={{whiteSpace:'pre-line'}}>{line}</p>
                                             ))
                                         ) : (
-                                            <p className="yz-req-value muted">Not specified</p>
+                                            <p className="yz-req-value muted">{t('Not specified')}</p>
                                         )}
                                     </div>
                                 </div>
@@ -4042,31 +4198,31 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
                             <div className="yz-sect">
                                 <div className="yz-sect-head">
-                                    <p className="yz-sect-label">Requirements</p>
-                                    <h3 className="yz-sect-title">Eligibility</h3>
+                                    <p className="yz-sect-label">{t('Requirements')}</p>
+                                    <h3 className="yz-sect-title">{t('Eligibility')}</h3>
                                 </div>
                                 <div className="yz-req-grid">
                                     <div className="yz-req">
-                                        <p className="yz-req-label">GPA Required</p>
-                                        <p className="yz-req-value">{p.gpa_required || 'Not specified'}</p>
+                                        <p className="yz-req-label">{t('GPA Required')}</p>
+                                        <p className="yz-req-value">{p.gpa_required || t('Not specified')}</p>
                                     </div>
                                     <div className="yz-req">
                                         <p className="yz-req-label">TOEFL iBT</p>
-                                        <p className="yz-req-value">{p.toefl_total ?? 'Not specified'}</p>
+                                        <p className="yz-req-value">{p.toefl_total ?? t('Not specified')}</p>
                                         {p.toefl_subscores && <p className="yz-req-note" style={{whiteSpace:'pre-line'}}>{p.toefl_subscores}</p>}
                                     </div>
                                 </div>
                                 {(p.accepts_undergrad || p.accepts_grad) && (
                                     <div className="yz-levels" style={{marginTop:10}}>
-                                        {p.accepts_undergrad && <span className="yz-level is-open">Undergraduate</span>}
-                                        {p.accepts_grad && <span className="yz-level is-open">Graduate</span>}
+                                        {p.accepts_undergrad && <span className="yz-level is-open">{t.v('Undergraduate')}</span>}
+                                        {p.accepts_grad && <span className="yz-level is-open">{t.v('Graduate')}</span>}
                                     </div>
                                 )}
                                 {(p.language_of_instruction_1 || p.language_of_instruction_2) && (
                                     <dl className="yz-kv" style={{marginTop:12}}>
-                                        <dt>Language of instruction</dt>
+                                        <dt>{t('Language of instruction')}</dt>
                                         <dd>
-                                            {[p.language_of_instruction_1, p.language_of_instruction_2].filter(Boolean).join(' · ')}
+                                            {[p.language_of_instruction_1, p.language_of_instruction_2].filter(Boolean).map(l => t.v(l)).join(' · ')}
                                             {p.lang2_level && <span className="yz-kv-note"> — {p.lang2_level}</span>}
                                         </dd>
                                     </dl>
@@ -4079,24 +4235,24 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {(p.available_areas || p.restricted_areas || p.admission_notes) && (
                                 <div className="yz-sect">
                                     <div className="yz-sect-head">
-                                        <p className="yz-sect-label">Study areas</p>
-                                        <h3 className="yz-sect-title">Admission notes</h3>
+                                        <p className="yz-sect-label">{t('Study areas')}</p>
+                                        <h3 className="yz-sect-title">{t('Admission notes')}</h3>
                                     </div>
                                     {p.available_areas && (
                                         <div className="yz-area">
-                                            <div className="yz-area-head"><span className="yz-area-badge">Available</span><p className="yz-area-title">Open areas</p></div>
+                                            <div className="yz-area-head"><span className="yz-area-badge">{t('Available')}</span><p className="yz-area-title">{t('Open areas')}</p></div>
                                             <p className="yz-area-text">{p.available_areas}</p>
                                         </div>
                                     )}
                                     {p.restricted_areas && (
                                         <div className="yz-area">
-                                            <div className="yz-area-head"><span className="yz-area-badge">Restricted</span><p className="yz-area-title">Restrictions</p></div>
+                                            <div className="yz-area-head"><span className="yz-area-badge">{t('Restricted')}</span><p className="yz-area-title">{t('Restrictions')}</p></div>
                                             <p className="yz-area-text">{p.restricted_areas}</p>
                                         </div>
                                     )}
                                     {p.admission_notes && (
                                         <div className="yz-area">
-                                            <div className="yz-area-head"><span className="yz-area-badge">Notes</span><p className="yz-area-title">Admission notes</p></div>
+                                            <div className="yz-area-head"><span className="yz-area-badge">{t('Notes')}</span><p className="yz-area-title">{t('Admission notes')}</p></div>
                                             <p className="yz-area-text" style={{whiteSpace:'pre-line'}}>{p.admission_notes}</p>
                                         </div>
                                     )}
@@ -4106,11 +4262,11 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {(p.housing_info || p.housing_guaranteed || p.academic_calendar) && (
                                 <div className="yz-sect">
                                     <div className="yz-sect-head">
-                                        <p className="yz-sect-label">Living</p>
-                                        <h3 className="yz-sect-title">Housing &amp; calendar</h3>
+                                        <p className="yz-sect-label">{t('Living')}</p>
+                                        <h3 className="yz-sect-title">{t('Housing & calendar')}</h3>
                                     </div>
                                     {p.housing_guaranteed && (
-                                        <p className="yz-area-text"><strong>Housing guaranteed:</strong> {p.housing_guaranteed}</p>
+                                        <p className="yz-area-text"><strong>{t('Housing guaranteed:')}</strong> {p.housing_guaranteed}</p>
                                     )}
                                     {p.housing_info && (
                                         <p className="yz-area-text" style={{whiteSpace:'pre-line', marginTop:6}}>{p.housing_info}</p>
@@ -4124,11 +4280,11 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {hasMap && (
                                 <div className="yz-sect">
                                     <div className="yz-sect-head">
-                                        <p className="yz-sect-label">Location</p>
-                                        <h3 className="yz-sect-title">Campus map</h3>
+                                        <p className="yz-sect-label">{t('Location')}</p>
+                                        <h3 className="yz-sect-title">{t('Campus map')}</h3>
                                     </div>
                                     <div className="yz-map">
-                                        <iframe src={mapSrc} loading="lazy" title={`Map of ${p.university_name}`}></iframe>
+                                        <iframe src={mapSrc} loading="lazy" title={t('Map of {name}', { name: p.university_name })}></iframe>
                                     </div>
                                 </div>
                             )}
@@ -4136,8 +4292,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {p.transcript_info && (
                                 <div className="yz-sect">
                                     <div className="yz-sect-head">
-                                        <p className="yz-sect-label">After your program</p>
-                                        <h3 className="yz-sect-title">Transcript</h3>
+                                        <p className="yz-sect-label">{t('After your program')}</p>
+                                        <h3 className="yz-sect-title">{t('Transcript')}</h3>
                                     </div>
                                     <div className="yz-prose" style={{whiteSpace:'pre-line'}}><p>{p.transcript_info}</p></div>
                                 </div>
@@ -4146,15 +4302,15 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {p.recent_factsheet && (
                                 <div className="yz-sect">
                                     <div className="yz-sect-head">
-                                        <p className="yz-sect-label">Reference</p>
-                                        <h3 className="yz-sect-title">Factsheet</h3>
+                                        <p className="yz-sect-label">{t('Reference')}</p>
+                                        <h3 className="yz-sect-title">{t('Factsheet')}</h3>
                                     </div>
                                     <div className="yz-links">
                                         <a className="yz-link" href={safeHttpUrl(p.recent_factsheet)} target="_blank" rel="noopener noreferrer">
                                             <span className="yz-link-icon"><IconFile /></span>
-                                            <div className="yz-link-body"><p className="yz-link-title">Factsheet</p>
-                                                <p className="yz-link-url">Detailed program information (PDF)</p></div>
-                                            <span className="yz-link-cta">Open ↗</span>
+                                            <div className="yz-link-body"><p className="yz-link-title">{t('Factsheet')}</p>
+                                                <p className="yz-link-url">{t('Detailed program information (PDF)')}</p></div>
+                                            <span className="yz-link-cta">{t('Open')} ↗</span>
                                         </a>
                                     </div>
                                 </div>
@@ -4165,7 +4321,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             <div className="modal-nav-group"></div>
                             {p.website && (
                                 <a href={safeHttpUrl(p.website)} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
-                                    Visit Website
+                                    {t('Visit Website')}
                                 </a>
                             )}
                         </div>
@@ -4179,41 +4335,44 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         // so they are shown inside the English requirement, not as a separate block.
         // Revised TOEFL (1.0-6.0) floors for a school, or the being-confirmed line.
         function RevisedToeflLine({ u }) {
-            const t = u.toeflNew || {};
-            if (t.overall == null) {
-                return <span className="yz-kv-note">Revised TOEFL requirement: being confirmed</span>;
+            const t = useT();
+            const fl = u.toeflNew || {};
+            if (fl.overall == null) {
+                return <span className="yz-kv-note">{t('Revised TOEFL requirement: being confirmed')}</span>;
             }
-            const band = (v) => Number(v).toFixed(1);
-            const parts = [`Overall ${band(t.overall)}`].concat(
+            const band = (v) => t.v(RequirementsLib.revisedBandText(v));
+            const parts = [`${t.v('Overall')} ${band(fl.overall)}`].concat(
                 ['reading', 'listening', 'speaking', 'writing']
-                    .filter(s => t[s] != null)
-                    .map(s => `${REVISED_TOEFL_LABELS[s]} ${band(t[s])}`));
-            return <span className="yz-kv-note">Revised TOEFL (1.0–6.0): {parts.join(' · ')}</span>;
+                    .filter(s => fl[s] != null)
+                    .map(s => `${t.v(REVISED_TOEFL_LABELS[s])} ${band(fl[s])}`));
+            return <span className="yz-kv-note">{t('Revised TOEFL (1.0–6.0):')} {parts.join(' · ')}</span>;
         }
 
         function ToeflFloor() {
+            const t = useT();
             return (
                 <div className="yz-floor yz-floor-inline">
-                    <span className="yz-floor-head">OIA minimum required even if not listed</span>{' '}
-                    Humanities · Social Sciences <b>79</b>, Sciences · Engineering · Arts · Sports · Medical <b>68</b>, Graduate <b>100</b>
+                    <span className="yz-floor-head">{t('OIA minimum required even if not listed')}</span>{' '}
+                    {t('Humanities · Social Sciences')} <b>79</b>, {t('Sciences · Engineering · Arts · Sports · Medical')} <b>68</b>, {t.v('Graduate')} <b>100</b>
                 </div>
             );
         }
 
         // Panels are filled in by later tasks; stubs keep the page compiling.
         function EligibilityPanel({ u, linkify }) {
+            const t = useT();
             const hasEnglish = u.language1 === 'English';
             const hasOther = !!u.language2;
             const twoTracks = hasEnglish && hasOther;
             const subscores = u.toeflSubscores;
-            const otherReq = u.lang2Level ? `${u.language2} · ${u.lang2Level}` : u.language2;
+            const otherReq = u.lang2Level ? `${t.v(u.language2)} · ${u.lang2Level}` : t.v(u.language2);
             return (
                 <>
                     {(u.labels.length > 0 || u.notes) && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Notice</p>
-                                <h3 className="yz-sect-title">From OIA</h3>
+                                <p className="yz-sect-label">{t('Notice')}</p>
+                                <h3 className="yz-sect-title">{t('From OIA')}</h3>
                             </div>
                             {u.labels.length > 0 && (
                                 <div style={{marginBottom: u.notes ? 10 : 0}}>
@@ -4231,71 +4390,79 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {(u.acceptsUG || u.acceptsGrad) && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Open to</p>
+                                <p className="yz-sect-label">{t('Open to')}</p>
                             </div>
                             <div className="yz-levels">
-                                {u.acceptsUG && <span className="yz-level is-open">Undergraduate</span>}
-                                {u.acceptsGrad && <span className="yz-level is-open">Graduate</span>}
+                                {u.acceptsUG && <span className="yz-level is-open">{t.v('Undergraduate')}</span>}
+                                {u.acceptsGrad && <span className="yz-level is-open">{t.v('Graduate')}</span>}
                             </div>
                         </div>
                     )}
 
                     <div className="yz-sect">
                         <div className="yz-sect-head">
-                            <p className="yz-sect-label">Academic</p>
-                            <h3 className="yz-sect-title">Grade &amp; language requirements</h3>
+                            <p className="yz-sect-label">{t('Academic')}</p>
+                            <h3 className="yz-sect-title">{t('Grade & language requirements')}</h3>
                         </div>
                         <dl className="yz-kv">
-                            <dt>GPA Required (4.3)</dt>
-                            <dd>{u.gpaRequired ?? 'Not specified'}</dd>
-                            <dt>Majors</dt>
-                            <dd>{RequirementsLib.majorLabel(u.majorRestriction)}</dd>
+                            <dt>{t('GPA Required (4.3)')}</dt>
+                            <dd>{u.gpaRequired ?? t('Not specified')}</dd>
+                            <dt>{t('Majors')}</dt>
+                            <dd>
+                                {t.v(RequirementsLib.majorLabel(u.majorRestriction))}
+                                {u.majorRestrictionNote && <span className="yz-kv-note">{u.majorRestrictionNote}</span>}
+                                {u.majorRestrictionSource && (
+                                    <span className="yz-kv-note">
+                                        <a href={u.majorRestrictionSource} target="_blank" rel="noopener noreferrer">{t('Source')}</a>
+                                    </span>
+                                )}
+                            </dd>
                         </dl>
 
                         {twoTracks ? (
                             <div className="yz-tracks">
-                                <p className="yz-tracks-head">Language — choose ONE track (you do not need both)</p>
+                                <p className="yz-tracks-head">{t('Language — choose ONE track (you do not need both)')}</p>
                                 <div className="yz-track-grid">
                                     <div className="yz-track">
-                                        <p className="yz-track-name">English track</p>
-                                        <p className="yz-track-req">TOEFL iBT {u.toefl ?? 'Not specified'}</p>
+                                        <p className="yz-track-name">{t('English track')}</p>
+                                        <p className="yz-track-req">TOEFL iBT {u.toefl ?? t('Not specified')}</p>
                                         {subscores && <p className="yz-track-note" style={{whiteSpace:'pre-line'}}>{linkify(subscores)}</p>}
                                         <p className="yz-track-note"><RevisedToeflLine u={u} /></p>
                                         <ToeflFloor />
                                     </div>
                                     <div className="yz-track">
-                                        <p className="yz-track-name">{u.language2} track</p>
+                                        <p className="yz-track-name">{t('{language} track', { language: t.v(u.language2) })}</p>
                                         <p className="yz-track-req">{otherReq}</p>
                                         {u.languageOtherNotes && <p className="yz-track-note">{u.languageOtherNotes}</p>}
                                     </div>
                                 </div>
-                                <p className="yz-track-foot">Apply in one language only — meet the requirement for the track you choose, not both.</p>
+                                <p className="yz-track-foot">{t('Apply in one language only — meet the requirement for the track you choose, not both.')}</p>
                             </div>
                         ) : (
                             <dl className="yz-kv" style={{marginTop:12}}>
                                 {hasEnglish && (<>
                                     <dt>TOEFL iBT</dt>
-                                    <dd>{u.toefl ?? 'Not specified'}
+                                    <dd>{u.toefl ?? t('Not specified')}
                                         {subscores && <span className="yz-kv-note" style={{whiteSpace:'pre-line'}}>{linkify(subscores)}</span>}
                                         <RevisedToeflLine u={u} />
                                         <ToeflFloor />
                                     </dd>
                                 </>)}
                                 {!hasEnglish && hasOther && (<>
-                                    <dt>{u.language2}</dt>
-                                    <dd>{u.lang2Level || 'See factsheet'}
+                                    <dt>{t.v(u.language2)}</dt>
+                                    <dd>{u.lang2Level || t('See factsheet')}
                                         {u.languageOtherNotes && <span className="yz-kv-note">{u.languageOtherNotes}</span>}
                                     </dd>
                                 </>)}
                                 {!hasEnglish && !hasOther && (<>
-                                    <dt>Language</dt>
-                                    <dd className="muted">See factsheet</dd>
+                                    <dt>{t('Language')}</dt>
+                                    <dd className="muted">{t('See factsheet')}</dd>
                                 </>)}
                             </dl>
                         )}
                         {u.content && u.content.academic_requirements && (
                             <div className="yz-sub" style={{marginTop:14}}>
-                                <p className="yz-sub-title">Academic requirements</p>
+                                <p className="yz-sub-title">{t('Academic requirements')}</p>
                                 <div className="yz-prose">{renderRichText(u.content.academic_requirements)}</div>
                             </div>
                         )}
@@ -4304,14 +4471,14 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {(u.availableAreas || u.restrictedAreas || u.admissionNotes) && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Study areas</p>
-                                <h3 className="yz-sect-title">Where you can study</h3>
+                                <p className="yz-sect-label">{t('Study areas')}</p>
+                                <h3 className="yz-sect-title">{t('Where you can study')}</h3>
                             </div>
                             {u.availableAreas && (
                                 <div className="yz-area">
                                     <div className="yz-area-head">
-                                        <span className="yz-area-badge">Available</span>
-                                        <p className="yz-area-title">Open areas</p>
+                                        <span className="yz-area-badge">{t('Available')}</span>
+                                        <p className="yz-area-title">{t('Open areas')}</p>
                                     </div>
                                     <p className="yz-area-text">{linkify(u.availableAreas)}</p>
                                 </div>
@@ -4319,8 +4486,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {u.restrictedAreas && (
                                 <div className="yz-area">
                                     <div className="yz-area-head">
-                                        <span className="yz-area-badge">Restricted</span>
-                                        <p className="yz-area-title">Faculty-level restrictions</p>
+                                        <span className="yz-area-badge">{t('Restricted')}</span>
+                                        <p className="yz-area-title">{t('Faculty-level restrictions')}</p>
                                     </div>
                                     <p className="yz-area-text">{linkify(u.restrictedAreas)}</p>
                                 </div>
@@ -4328,8 +4495,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {u.admissionNotes && (
                                 <div className="yz-area">
                                     <div className="yz-area-head">
-                                        <span className="yz-area-badge">Notes</span>
-                                        <p className="yz-area-title">Admission notes</p>
+                                        <span className="yz-area-badge">{t('Notes')}</span>
+                                        <p className="yz-area-title">{t('Admission notes')}</p>
                                     </div>
                                     <p className="yz-area-text">{linkify(u.admissionNotes)}</p>
                                 </div>
@@ -4340,8 +4507,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {u.transcriptInfo && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">After your exchange</p>
-                                <h3 className="yz-sect-title">Transcript</h3>
+                                <p className="yz-sect-label">{t('After your exchange')}</p>
+                                <h3 className="yz-sect-title">{t('Transcript')}</h3>
                             </div>
                             <div className="yz-prose" style={{whiteSpace:'pre-line'}}>
                                 <p>{linkifyText(u.transcriptInfo)}</p>
@@ -4352,15 +4519,15 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {u.recentFactsheet && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Reference</p>
-                                <h3 className="yz-sect-title">Factsheet</h3>
+                                <p className="yz-sect-label">{t('Reference')}</p>
+                                <h3 className="yz-sect-title">{t('Factsheet')}</h3>
                             </div>
                             <div className="yz-links">
                                 <a className="yz-link" href={safeHttpUrl(u.recentFactsheet)} target="_blank" rel="noopener noreferrer">
                                     <span className="yz-link-icon"><IconFile /></span>
-                                    <div className="yz-link-body"><p className="yz-link-title">Factsheet</p>
-                                        <p className="yz-link-url">Detailed university information (PDF)</p></div>
-                                    <span className="yz-link-cta">Open ↗</span>
+                                    <div className="yz-link-body"><p className="yz-link-title">{t('Factsheet')}</p>
+                                        <p className="yz-link-url">{t('Detailed university information (PDF)')}</p></div>
+                                    <span className="yz-link-cta">{t('Open')} ↗</span>
                                 </a>
                             </div>
                         </div>
@@ -4369,9 +4536,10 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             );
         }
         function AboutPanel({ u }) {
+            const t = useT();
             const c = u.content || {};
             const links = c.useful_links ? parsePipeLines(c.useful_links).slice(0, 6) : [];
-            if (u.additionalLink) links.push({ label: 'More information', url: u.additionalLink });
+            if (u.additionalLink) links.push({ label: t('More information'), url: u.additionalLink });
             const hasLiving = c.accommodation || u.housingInfo || u.academicCalendar || u.housingGuaranteed;
             const schoolShort = u.name.split(' - ')[0];
             const mapSrc = CampusMap.osmSrc(u.campusLat, u.campusLng);
@@ -4381,32 +4549,32 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {hasOverview && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Overview</p>
-                                <h3 className="yz-sect-title">About the university</h3>
+                                <p className="yz-sect-label">{t('Overview')}</p>
+                                <h3 className="yz-sect-title">{t('About the university')}</h3>
                             </div>
                             {c.about_text && (
                                 <div className="yz-sub">
-                                    <p className="yz-sub-title">About {schoolShort}</p>
+                                    <p className="yz-sub-title">{t('About {name}', { name: schoolShort })}</p>
                                     <div className="yz-prose">{renderRichText(c.about_text)}</div>
                                 </div>
                             )}
                             {(c.campus_location || mapSrc) && (
                                 <div className="yz-sub">
-                                    <p className="yz-sub-title">Campus &amp; Location</p>
+                                    <p className="yz-sub-title">{t('Campus & Location')}</p>
                                     {c.campus_location && (
                                         <div className="yz-prose">{renderRichText(c.campus_location)}</div>
                                     )}
                                     {mapSrc && (
                                         <div className="yz-map">
                                             <iframe src={mapSrc} loading="lazy"
-                                                title={`Map of ${schoolShort}`}></iframe>
+                                                title={t('Map of {name}', { name: schoolShort })}></iframe>
                                         </div>
                                     )}
                                 </div>
                             )}
                             {c.why_yonsei && (
                                 <div className="yz-sub">
-                                    <p className="yz-sub-title">Why this university</p>
+                                    <p className="yz-sub-title">{t('Why this university')}</p>
                                     <div className="yz-prose">{renderRichText(c.why_yonsei)}</div>
                                 </div>
                             )}
@@ -4416,30 +4584,30 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {hasLiving && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Living &amp; logistics</p>
-                                <h3 className="yz-sect-title">Housing and the academic year</h3>
+                                <p className="yz-sect-label">{t('Living & logistics')}</p>
+                                <h3 className="yz-sect-title">{t('Housing and the academic year')}</h3>
                             </div>
                             {c.accommodation && (
                                 <div className="yz-sub">
-                                    <p className="yz-sub-title">Accommodation</p>
+                                    <p className="yz-sub-title">{t('Accommodation')}</p>
                                     <div className="yz-prose">{renderRichText(c.accommodation)}</div>
                                 </div>
                             )}
                             {u.housingInfo && (
                                 <div className="yz-sub">
-                                    <p className="yz-sub-title">Housing information</p>
+                                    <p className="yz-sub-title">{t('Housing information')}</p>
                                     <div className="yz-prose"><p>{linkifyText(u.housingInfo)}</p></div>
                                 </div>
                             )}
                             {u.housingGuaranteed && (
                                 <div className="yz-sub">
-                                    <p className="yz-sub-title">On-campus housing guaranteed?</p>
+                                    <p className="yz-sub-title">{t('On-campus housing guaranteed?')}</p>
                                     <div className="yz-prose"><p>{u.housingGuaranteed}</p></div>
                                 </div>
                             )}
                             {u.academicCalendar && (
                                 <div className="yz-sub">
-                                    <p className="yz-sub-title">Academic calendar</p>
+                                    <p className="yz-sub-title">{t('Academic calendar')}</p>
                                     <div className="yz-prose"><p>{linkifyText(u.academicCalendar)}</p></div>
                                 </div>
                             )}
@@ -4449,8 +4617,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {c.student_tips && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">From past exchange students</p>
-                                <h3 className="yz-sect-title">Tips &amp; experiences</h3>
+                                <p className="yz-sect-label">{t('From past exchange students')}</p>
+                                <h3 className="yz-sect-title">{t('Tips & experiences')}</h3>
                             </div>
                             <div className="yz-prose">{renderRichText(c.student_tips)}</div>
                         </div>
@@ -4459,8 +4627,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {links.length > 0 && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Resources</p>
-                                <h3 className="yz-sect-title">Useful Links</h3>
+                                <p className="yz-sect-label">{t('Resources')}</p>
+                                <h3 className="yz-sect-title">{t('Useful Links')}</h3>
                             </div>
                             <div className="yz-links">
                                 {links.map((l, i) => (
@@ -4471,7 +4639,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                             <p className="yz-link-title">{l.label || l.url}</p>
                                             {l.url && <p className="yz-link-url">{l.url}</p>}
                                         </div>
-                                        <span className="yz-link-cta">Open ↗</span>
+                                        <span className="yz-link-cta">{t('Open')} ↗</span>
                                     </a>
                                 ))}
                             </div>
@@ -4494,6 +4662,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     : part);
         }
         function MediaPanel({ u }) {
+            const t = useT();
             const c = u.content || {};
             const videos = c.video_links ? parsePipeLines(c.video_links).slice(0, 6) : [];
             const gallery = c.gallery_urls
@@ -4503,7 +4672,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             if (videos.length === 0 && gallery.length === 0 && socials.length === 0) {
                 return (
                     <div className="yz-prose" style={{color:'var(--ink-muted)'}}>
-                        <p>No videos, photos, or social channels have been added for this university yet.</p>
+                        <p>{t('No videos, photos, or social channels have been added for this university yet.')}</p>
                     </div>
                 );
             }
@@ -4512,8 +4681,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {videos.length > 0 && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Videos</p>
-                                <h3 className="yz-sect-title">Watch the campus and program</h3>
+                                <p className="yz-sect-label">{t('Videos')}</p>
+                                <h3 className="yz-sect-title">{t('Watch the campus and program')}</h3>
                             </div>
                             <div className="yz-videos">
                                 {videos.map((v, i) => {
@@ -4528,7 +4697,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                                 <div className="yz-video-play"><IconPlay /></div>
                                             </div>
                                             <div className="yz-video-body">
-                                                <p className="yz-video-title">{v.label || 'Watch'}</p>
+                                                <p className="yz-video-title">{v.label || t('Watch')}</p>
                                                 <span className="yz-video-host">{getVideoHost(v.url)}</span>
                                             </div>
                                         </a>
@@ -4540,12 +4709,12 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {gallery.length > 0 && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Photos</p>
-                                <h3 className="yz-sect-title">Gallery</h3>
+                                <p className="yz-sect-label">{t('Photos')}</p>
+                                <h3 className="yz-sect-title">{t('Gallery')}</h3>
                             </div>
                             <div className="detail-gallery">
                                 {gallery.map((src, i) => (
-                                    <img key={i} src={src} alt={`${u.name} photo ${i + 1}`} loading="lazy" />
+                                    <img key={i} src={src} alt={t('{name} photo {n}', { name: u.name, n: i + 1 })} loading="lazy" />
                                 ))}
                             </div>
                         </div>
@@ -4553,8 +4722,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {socials.length > 0 && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Social</p>
-                                <h3 className="yz-sect-title">Follow the university</h3>
+                                <p className="yz-sect-label">{t('Social')}</p>
+                                <h3 className="yz-sect-title">{t('Follow the university')}</h3>
                             </div>
                             <div className="yz-socials">
                                 {socials.map((s, i) => {
@@ -4574,10 +4743,11 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             );
         }
         function ApplyPanel({ u, recruiting }) {
+            const t = useT();
             const fields = TermLib.activeDeadlineFields(SEMESTER.code);
             const year = TermLib.deadlineYear(SEMESTER.code);
-            const nomDate = TermLib.formatDeadline(u[fields.nom], year) || 'TBA';
-            const appDate = TermLib.formatDeadline(u[fields.app], year) || 'TBA';
+            const nomDate = TermLib.formatDeadline(u[fields.nom], year) || t('TBA');
+            const appDate = TermLib.formatDeadline(u[fields.app], year) || t('TBA');
             const orientation = TermLib.orientationLabel(SEMESTER.code);
             const [openAcc, setOpenAcc] = useState('steps'); // 'steps' | 'nom' | 'decisions' | null
             const toggle = (k) => setOpenAcc(prev => prev === k ? null : k);
@@ -4586,60 +4756,60 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
             if (!recruiting) return <ApplyNotRecruiting u={u} />;
 
-            const orientationSub = `${orientation} · online (${TermLib.parseSemester(SEMESTER.code).season === 'spring' ? 'Spring intake: the November before departure' : 'Fall intake: the May before departure'})`;
+            const orientationSub = `${orientation} · ${t('online')} (${TermLib.parseSemester(SEMESTER.code).season === 'spring' ? t('Spring intake: the November before departure') : t('Fall intake: the May before departure')})`;
 
             const STEPS = uic ? [
-                { n:1, who:'oia',  tag:'OIA · UIC', text:'Review the OIA and UIC exchange program general information',
-                  sub:'You may also be invited to a UIC-exclusive exchange mingling event held at the beginning of the semester.', subTag:'UIC · You', subWho:'you' },
-                { n:2, who:'oia',  tag:'UIC',        text:'UIC submits your nomination to the host university' },
-                { n:3, who:'host', tag:'Host',       text:'Host university confirms the nomination' },
-                { n:4, who:'oia',  tag:'UIC · Host', text:'Host university and UIC send application instructions by email' },
-                { n:5, who:'you',  tag:'You',        text:'You submit your application and required documents to the host' },
-                { n:6, who:'you',  tag:'You',        text:'Check the OIA online pre-departure orientation materials which also apply to UIC-exclusive exchange students in most cases.',
+                { n:1, who:'oia',  tag:'OIA · UIC', text:t('Review the OIA and UIC exchange program general information'),
+                  sub:t('You may also be invited to a UIC-exclusive exchange mingling event held at the beginning of the semester.'), subTag:`UIC · ${t('You')}`, subWho:'you' },
+                { n:2, who:'oia',  tag:'UIC',        text:t('UIC submits your nomination to the host university') },
+                { n:3, who:'host', tag:t('Host'),       text:t('Host university confirms the nomination') },
+                { n:4, who:'oia',  tag:`UIC · ${t('Host')}`, text:t('Host university and UIC send application instructions by email') },
+                { n:5, who:'you',  tag:t('You'),        text:t('You submit your application and required documents to the host') },
+                { n:6, who:'you',  tag:t('You'),        text:t('Check the OIA online pre-departure orientation materials which also apply to UIC-exclusive exchange students in most cases.'),
                   sub:orientationSub },
-                { n:7, who:'host', tag:'Host',       text:'Receive the Letter of Acceptance from the host' },
-                { n:8, who:'you',  tag:'You',        text:'Apply for your visa' },
-                { n:9, who:'you',  tag:'You',        text:'Prepare for departure' },
+                { n:7, who:'host', tag:t('Host'),       text:t('Receive the Letter of Acceptance from the host') },
+                { n:8, who:'you',  tag:t('You'),        text:t('Apply for your visa') },
+                { n:9, who:'you',  tag:t('You'),        text:t('Prepare for departure') },
             ] : [
-                { n:1, who:'oia',  tag:'OIA',        text:'Review the OIA exchange program general information' },
-                { n:2, who:'oia',  tag:'OIA',        text:'OIA submits your nomination to the host university' },
-                { n:3, who:'host', tag:'Host',       text:'Host university confirms the nomination' },
-                { n:4, who:'oia',  tag:'OIA · Host', text:'Host university and OIA send application instructions by email' },
-                { n:5, who:'you',  tag:'You',        text:'You submit your application and required documents to the host' },
-                { n:6, who:'you',  tag:'You',        text:'Attend the OIA online pre-departure orientation',
+                { n:1, who:'oia',  tag:'OIA',        text:t('Review the OIA exchange program general information') },
+                { n:2, who:'oia',  tag:'OIA',        text:t('OIA submits your nomination to the host university') },
+                { n:3, who:'host', tag:t('Host'),       text:t('Host university confirms the nomination') },
+                { n:4, who:'oia',  tag:`OIA · ${t('Host')}`, text:t('Host university and OIA send application instructions by email') },
+                { n:5, who:'you',  tag:t('You'),        text:t('You submit your application and required documents to the host') },
+                { n:6, who:'you',  tag:t('You'),        text:t('Attend the OIA online pre-departure orientation'),
                   sub:orientationSub },
-                { n:7, who:'host', tag:'Host',       text:'Receive the Letter of Acceptance from the host' },
-                { n:8, who:'you',  tag:'You',        text:'Apply for your visa' },
-                { n:9, who:'you',  tag:'You',        text:'Prepare for departure' },
+                { n:7, who:'host', tag:t('Host'),       text:t('Receive the Letter of Acceptance from the host') },
+                { n:8, who:'you',  tag:t('You'),        text:t('Apply for your visa') },
+                { n:9, who:'you',  tag:t('You'),        text:t('Prepare for departure') },
             ];
 
             return (
                 <>
                     <div className="yz-sect">
                         <div className="yz-sect-head">
-                            <p className="yz-sect-label">Key deadlines · {SEMESTER.full} ({SEMESTER.code})</p>
-                            <h3 className="yz-sect-title">Nomination comes first, then application</h3>
+                            <p className="yz-sect-label">{t('Key deadlines')} · {SEMESTER.full} ({SEMESTER.code})</p>
+                            <h3 className="yz-sect-title">{t('Nomination comes first, then application')}</h3>
                         </div>
                         <div className="yz-seq">
                             <div className="yz-seq-card is-1">
-                                <p className="yz-seq-step">Step 1</p>
-                                <p className="yz-seq-who">{ORG} nominates you</p>
-                                <p className="yz-seq-label">Nomination deadline</p>
+                                <p className="yz-seq-step">{t('Step 1')}</p>
+                                <p className="yz-seq-who">{t('{org} nominates you', { org: ORG })}</p>
+                                <p className="yz-seq-label">{t('Nomination deadline')}</p>
                                 <p className="yz-seq-date">{nomDate}</p>
-                                <p className="yz-seq-desc">{ORG} submits your nomination to the host university. You cannot do this step yourself.</p>
+                                <p className="yz-seq-desc">{t('{org} submits your nomination to the host university. You cannot do this step yourself.', { org: ORG })}</p>
                             </div>
                             <div className="yz-seq-arrow"><IconArrowRight /></div>
                             <div className="yz-seq-card is-2">
-                                <p className="yz-seq-step">Step 2</p>
-                                <p className="yz-seq-who">You apply to the host</p>
-                                <p className="yz-seq-label">Application deadline</p>
+                                <p className="yz-seq-step">{t('Step 2')}</p>
+                                <p className="yz-seq-who">{t('You apply to the host')}</p>
+                                <p className="yz-seq-label">{t('Application deadline')}</p>
                                 <p className="yz-seq-date">{appDate}</p>
-                                <p className="yz-seq-desc">Only after nomination is confirmed and you receive application instructions.</p>
+                                <p className="yz-seq-desc">{t('Only after nomination is confirmed and you receive application instructions.')}</p>
                             </div>
                         </div>
                         <div className="yz-keynote">
                             <IconInfo />
-                            <span>Meeting the application deadline alone does not secure your place. You must first be nominated by {ORG} during the nomination period — students cannot complete the nomination step themselves.</span>
+                            <span>{t('Meeting the application deadline alone does not secure your place. You must first be nominated by {org} during the nomination period — students cannot complete the nomination step themselves.', { org: ORG })}</span>
                         </div>
                     </div>
 
@@ -4647,20 +4817,20 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         <div className="yz-warn">
                             <IconAlert />
                             <div>
-                                <p className="yz-warn-title">Placement does not guarantee final admission</p>
-                                <p className="yz-warn-text">Even if you are nominated by Yonsei, the host university reserves the right to reject students who do not meet its requirements. Cancellation due to unfulfilled requirements is solely the student's responsibility.</p>
+                                <p className="yz-warn-title">{t('Placement does not guarantee final admission')}</p>
+                                <p className="yz-warn-text">{t("Even if you are nominated by Yonsei, the host university reserves the right to reject students who do not meet its requirements. Cancellation due to unfulfilled requirements is solely the student's responsibility.")}</p>
                             </div>
                         </div>
                     </div>
 
                     <div className="yz-sect">
                         <div className="yz-sect-head">
-                            <p className="yz-sect-label">Process &amp; details</p>
-                            <h3 className="yz-sect-title">Understand the full path</h3>
+                            <p className="yz-sect-label">{t('Process & details')}</p>
+                            <h3 className="yz-sect-title">{t('Understand the full path')}</h3>
                         </div>
 
-                        <Accordion title="Steps to final admission" open={openAcc==='steps'} onToggle={() => toggle('steps')}>
-                            <div className="yz-flow-legend"><span>Who acts: <b>You</b> = your action · {ORG} / Host = handled for you</span></div>
+                        <Accordion title={t('Steps to final admission')} open={openAcc==='steps'} onToggle={() => toggle('steps')}>
+                            <div className="yz-flow-legend"><span>{t('Who acts:')} <b>{t('You')}</b> = {t('your action')} · {ORG} / {t('Host')} = {t('handled for you')}</span></div>
                             <div className="yz-flow">
                                 {STEPS.map(s => (
                                     <div key={s.n} className={`yz-fstep ${s.who==='you' ? 'is-you' : ''}`}>
@@ -4675,42 +4845,42 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             </div>
                         </Accordion>
 
-                        <Accordion title="What is nomination?" open={openAcc==='nom'} onToggle={() => toggle('nom')}>
+                        <Accordion title={t('What is nomination?')} open={openAcc==='nom'} onToggle={() => toggle('nom')}>
                             <div className="yz-prose">
-                                <p>Nomination is the process where {ORG} officially recommends students to the host university during the designated nomination period. Students cannot complete this step themselves.</p>
-                                <p>Once the host university confirms the nomination, both {ORG} and the host will send you application instructions individually. Please submit your documents according to those instructions.</p>
+                                <p>{t('Nomination is the process where {org} officially recommends students to the host university during the designated nomination period. Students cannot complete this step themselves.', { org: ORG })}</p>
+                                <p>{t('Once the host university confirms the nomination, both {org} and the host will send you application instructions individually. Please submit your documents according to those instructions.', { org: ORG })}</p>
                             </div>
-                            <p className="yz-inline-note">If you do not receive an email from {ORG} by the nomination deadline, please check your spam folder and contact us.</p>
+                            <p className="yz-inline-note">{t('If you do not receive an email from {org} by the nomination deadline, please check your spam folder and contact us.', { org: ORG })}</p>
                         </Accordion>
 
-                        <Accordion title="How admission decisions work" open={openAcc==='decisions'} onToggle={() => toggle('decisions')}>
+                        <Accordion title={t('How admission decisions work')} open={openAcc==='decisions'} onToggle={() => toggle('decisions')}>
                             <div className="yz-prose">
-                                <p>Final admission decisions are made by the host university. The timing may vary by university, and even among students at the same university.</p>
-                                <p>Even if you submit your application early, you may receive your admission decision later than students at other universities. Please check your email regularly after applying to stay informed before departure.</p>
+                                <p>{t('Final admission decisions are made by the host university. The timing may vary by university, and even among students at the same university.')}</p>
+                                <p>{t('Even if you submit your application early, you may receive your admission decision later than students at other universities. Please check your email regularly after applying to stay informed before departure.')}</p>
                             </div>
                         </Accordion>
                     </div>
 
                     <div className="yz-sect">
                         <div className="yz-sect-head">
-                            <p className="yz-sect-label">While you wait</p>
-                            <h3 className="yz-sect-title">Before you receive application instructions</h3>
+                            <p className="yz-sect-label">{t('While you wait')}</p>
+                            <h3 className="yz-sect-title">{t('Before you receive application instructions')}</h3>
                         </div>
-                        <p className="yz-prose" style={{color:'var(--ink-muted)', margin:'0 0 14px'}}>Familiarize yourself with your host country and university — available departments, course offerings, and housing procedures.</p>
+                        <p className="yz-prose" style={{color:'var(--ink-muted)', margin:'0 0 14px'}}>{t('Familiarize yourself with your host country and university — available departments, course offerings, and housing procedures.')}</p>
                         <div className="yz-links">
                             {u.website && (
                                 <a className="yz-link" href={safeHttpUrl(u.website)} target="_blank" rel="noopener noreferrer">
                                     <span className="yz-link-icon"><IconGlobe /></span>
-                                    <div className="yz-link-body"><p className="yz-link-title">Host university website</p>
+                                    <div className="yz-link-body"><p className="yz-link-title">{t('Host university website')}</p>
                                         <p className="yz-link-url">{u.website}</p></div>
-                                    <span className="yz-link-cta">Open ↗</span>
+                                    <span className="yz-link-cta">{t('Open')} ↗</span>
                                 </a>
                             )}
                             <a className="yz-link" href={uic ? 'https://uic.yonsei.ac.kr' : 'https://portal.yonsei.ac.kr'} target="_blank" rel="noopener noreferrer">
                                 <span className="yz-link-icon"><IconMessage /></span>
-                                <div className="yz-link-body"><p className="yz-link-title">{uic ? 'UIC Website — Experience Reports' : 'Yonsei Portal — Experience Reports'}</p>
-                                    <p className="yz-link-url">{uic ? 'ACADEMICS > Exclusive Programs > Study Abroad > Experience Report' : 'Academic Information System → International Student Exchange'}</p></div>
-                                <span className="yz-link-cta">Open ↗</span>
+                                <div className="yz-link-body"><p className="yz-link-title">{uic ? t('UIC Website — Experience Reports') : t('Yonsei Portal — Experience Reports')}</p>
+                                    <p className="yz-link-url">{uic ? 'ACADEMICS > Exclusive Programs > Study Abroad > Experience Report' : t('Academic Information System → International Student Exchange')}</p></div>
+                                <span className="yz-link-cta">{t('Open')} ↗</span>
                             </a>
                         </div>
                     </div>
@@ -4732,6 +4902,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         }
 
         function ApplyNotRecruiting({ u }) {
+            const t = useT();
             const school = u.name.split(' - ')[0];
             // "does not offer" only when it has general slots but no active-term intake;
             // quota==0 (incl. unfilled-flag rows) keeps the generic "not accepting" copy.
@@ -4740,16 +4911,17 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const otherRound = u.roundStatus === 'other_round'
                 || (u.roundStatus === 'open' && !TermLib.offersTerm(u, SEMESTER.code))
                 || (!u.roundStatus && u.quota > 0 && !TermLib.offersTerm(u, SEMESTER.code));
+            const v = { school, term: SEMESTER.full };
             const title = pending
-                ? `${school}: ${SEMESTER.full} exchange slots are being confirmed`
+                ? t('{school}: {term} exchange slots are being confirmed', v)
                 : otherRound
-                    ? `${school} does not offer a ${SEMESTER.full} exchange intake`
-                    : `${school} is not currently accepting exchange applications for ${SEMESTER.full}`;
+                    ? t('{school} does not offer a {term} exchange intake', v)
+                    : t('{school} is not currently accepting exchange applications for {term}', v);
             const text = pending
-                ? `OIA is confirming this university's ${SEMESTER.full} intake with the partner. Its program information remains available in the other tabs. Check this page again before the application period.`
+                ? t("OIA is confirming this university's {term} intake with the partner. Its program information remains available in the other tabs. Check this page again before the application period.", v)
                 : otherRound
-                    ? `This university recruits exchange students only in the other semester, not ${SEMESTER.full}. Its program information remains available in the other tabs.`
-                    : "This university has no exchange slots in the current term. Its program information remains available in the other tabs. Recruitment availability can change each term — check this dashboard again, or see the factsheet for the university's typical intake pattern.";
+                    ? t('This university recruits exchange students only in the other semester, not {term}. Its program information remains available in the other tabs.', v)
+                    : t("This university has no exchange slots in the current term. Its program information remains available in the other tabs. Recruitment availability can change each term — check this dashboard again, or see the factsheet for the university's typical intake pattern.");
             return (
                 <>
                     <div className="yz-sect">
@@ -4764,16 +4936,16 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                     {u.website && (
                         <div className="yz-sect">
                             <div className="yz-sect-head">
-                                <p className="yz-sect-label">Learn more</p>
-                                <h3 className="yz-sect-title">About this university</h3>
+                                <p className="yz-sect-label">{t('Learn more')}</p>
+                                <h3 className="yz-sect-title">{t('About this university')}</h3>
                             </div>
                             <div className="yz-links">
                                 {u.website && (
                                     <a className="yz-link" href={safeHttpUrl(u.website)} target="_blank" rel="noopener noreferrer">
                                         <span className="yz-link-icon"><IconGlobe /></span>
-                                        <div className="yz-link-body"><p className="yz-link-title">Host university website</p>
+                                        <div className="yz-link-body"><p className="yz-link-title">{t('Host university website')}</p>
                                             <p className="yz-link-url">{u.website}</p></div>
-                                        <span className="yz-link-cta">Open ↗</span>
+                                        <span className="yz-link-cta">{t('Open')} ↗</span>
                                     </a>
                                 )}
                             </div>
@@ -4793,6 +4965,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         }
 
         function UpdateHistoryModal({ universities, onClose, onPickUniversity }) {
+            const t = useT();
             const modalRef = useModalFocus();
             const rows = universities
                 .flatMap(u => (u.updates || []).map(e => ({ entry: e, u })))
@@ -4801,28 +4974,28 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             return (
                 <div className="modal-overlay" onClick={onClose}>
                     <div className="modal" onClick={(e)=>e.stopPropagation()} style={{maxWidth:800}}
-                        role="dialog" aria-modal="true" aria-label="Update History"
+                        role="dialog" aria-modal="true" aria-label={t('Update History')}
                         tabIndex={-1} ref={modalRef}>
                         <div className="modal-header" style={{position:'relative'}}>
-                            <button className="modal-close-btn" onClick={onClose} aria-label="Close">×</button>
+                            <button className="modal-close-btn" onClick={onClose} aria-label={t('Close')}>×</button>
                             <h2 style={{fontSize:20, fontWeight:700, display:'flex', alignItems:'center', gap:8}}>
                                 <span className="modal-title-icon" aria-hidden="true"><IconClipboard /></span>
-                                Update History
+                                {t('Update History')}
                             </h2>
                         </div>
                         <div className="modal-body" style={{maxHeight:'60vh', overflowY:'auto'}}>
                             {rows.length === 0 ? (
                                 <p style={{textAlign:'center', color:'var(--gray-500)', padding:40}}>
-                                    No update history available.
+                                    {t('No update history available.')}
                                 </p>
                             ) : (
                                 <table style={{width:'100%', borderCollapse:'collapse', fontSize:14}}>
                                     <thead>
                                         <tr style={{borderBottom:'2px solid var(--gray-300)', textAlign:'left'}}>
-                                            <th style={{padding:'12px 8px', width:120}}>Date</th>
-                                            <th style={{padding:'12px 8px'}}>University</th>
-                                            <th style={{padding:'12px 8px'}}>Country</th>
-                                            <th style={{padding:'12px 8px'}}>Description</th>
+                                            <th style={{padding:'12px 8px', width:120}}>{t('Date')}</th>
+                                            <th style={{padding:'12px 8px'}}>{t('University')}</th>
+                                            <th style={{padding:'12px 8px'}}>{t('Country')}</th>
+                                            <th style={{padding:'12px 8px'}}>{t('Description')}</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -4830,7 +5003,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                             <tr key={i}
                                                 style={{borderBottom:'1px solid var(--gray-200)', cursor:'pointer'}}
                                                 role="button" tabIndex={0}
-                                                aria-label={`Open ${u.name} details`}
+                                                aria-label={t('Open {name} details', { name: u.name })}
                                                 onClick={() => onPickUniversity(u)}
                                                 onKeyDown={(e) => {
                                                     if (e.key === 'Enter' || e.key === ' ') {
@@ -4843,7 +5016,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                                 <td style={{padding:'12px 8px', color:'var(--gray-500)'}}>{entry.date}</td>
                                                 <td style={{padding:'12px 8px', color:'var(--yonsei-blue)', fontWeight:600}}>{u.name}</td>
                                                 <td style={{padding:'12px 8px'}}>{u.country || '-'}</td>
-                                                <td style={{padding:'12px 8px'}}>{UF.describeEntry(entry)}</td>
+                                                <td style={{padding:'12px 8px'}}>{UF.describeEntry(entry, t.v)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -4851,7 +5024,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             )}
                         </div>
                         <div className="modal-footer">
-                            <button className="btn btn-secondary" onClick={onClose}>Close</button>
+                            <button className="btn btn-secondary" onClick={onClose}>{t('Close')}</button>
                         </div>
                     </div>
                 </div>
@@ -4863,6 +5036,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         // the seasonal feed via SeasonalLib.seasonalDescribeEntry. Clicking a row
         // opens that program's detail modal. Regular modal stays untouched.
         function SeasonalUpdateHistoryModal({ programs, onClose, onPickProgram }) {
+            const t = useT();
             const modalRef = useModalFocus();
             const rows = (programs || [])
                 .flatMap(p => (p.updates || []).map(e => ({ entry: e, p })))
@@ -4871,27 +5045,27 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             return (
                 <div className="modal-overlay" onClick={onClose}>
                     <div className="modal" onClick={(e)=>e.stopPropagation()} style={{maxWidth:800}}
-                        role="dialog" aria-modal="true" aria-label="Update History"
+                        role="dialog" aria-modal="true" aria-label={t('Update History')}
                         tabIndex={-1} ref={modalRef}>
                         <div className="modal-header" style={{position:'relative'}}>
-                            <button className="modal-close-btn" onClick={onClose} aria-label="Close">×</button>
+                            <button className="modal-close-btn" onClick={onClose} aria-label={t('Close')}>×</button>
                             <h2 style={{fontSize:20, fontWeight:700, display:'flex', alignItems:'center', gap:8}}>
                                 <span className="modal-title-icon" aria-hidden="true"><IconClipboard /></span>
-                                Update History
+                                {t('Update History')}
                             </h2>
                         </div>
                         <div className="modal-body" style={{maxHeight:'60vh', overflowY:'auto'}}>
                             {rows.length === 0 ? (
                                 <p style={{textAlign:'center', color:'var(--gray-500)', padding:40}}>
-                                    No update history available.
+                                    {t('No update history available.')}
                                 </p>
                             ) : (
                                 <table style={{width:'100%', borderCollapse:'collapse', fontSize:14}}>
                                     <thead>
                                         <tr style={{borderBottom:'2px solid var(--gray-300)', textAlign:'left'}}>
-                                            <th style={{padding:'12px 8px', width:120}}>Date</th>
-                                            <th style={{padding:'12px 8px'}}>Program</th>
-                                            <th style={{padding:'12px 8px'}}>Description</th>
+                                            <th style={{padding:'12px 8px', width:120}}>{t('Date')}</th>
+                                            <th style={{padding:'12px 8px'}}>{t('Program')}</th>
+                                            <th style={{padding:'12px 8px'}}>{t('Description')}</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -4899,7 +5073,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                             <tr key={i}
                                                 style={{borderBottom:'1px solid var(--gray-200)', cursor:'pointer'}}
                                                 role="button" tabIndex={0}
-                                                aria-label={`Open ${p.university_name} details`}
+                                                aria-label={t('Open {name} details', { name: p.university_name })}
                                                 onClick={() => onPickProgram(p)}
                                                 onKeyDown={(e) => {
                                                     if (e.key === 'Enter' || e.key === ' ') {
@@ -4923,7 +5097,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             )}
                         </div>
                         <div className="modal-footer">
-                            <button className="btn btn-secondary" onClick={onClose}>Close</button>
+                            <button className="btn btn-secondary" onClick={onClose}>{t('Close')}</button>
                         </div>
                     </div>
                 </div>

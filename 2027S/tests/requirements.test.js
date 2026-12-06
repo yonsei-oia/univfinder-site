@@ -57,3 +57,54 @@ test('keyword ignores case and accents across three fields', () => {
 test('searchNorm strips accents and lowercases', () => {
     assert.strictEqual(RequirementsLib.searchNorm('Tübingen Université'), 'tubingen universite');
 });
+
+test('revised band 1.0 reads as No minimum, other bands keep one decimal', () => {
+    assert.strictEqual(RequirementsLib.revisedBandText(1), 'No minimum');
+    assert.strictEqual(RequirementsLib.revisedBandText(1.0), 'No minimum');
+    assert.strictEqual(RequirementsLib.revisedBandText(4), '4.0');
+    assert.strictEqual(RequirementsLib.revisedBandText(4.5), '4.5');
+});
+
+test('source link is kept only when it is an http(s) address', () => {
+    assert.strictEqual(RequirementsLib.httpUrlOrEmpty(' https://example.edu/exchange '), 'https://example.edu/exchange');
+    assert.strictEqual(RequirementsLib.httpUrlOrEmpty('http://example.edu'), 'http://example.edu');
+    assert.strictEqual(RequirementsLib.httpUrlOrEmpty('www.example.edu'), '');
+    assert.strictEqual(RequirementsLib.httpUrlOrEmpty('javascript:alert(1)'), '');
+    assert.strictEqual(RequirementsLib.httpUrlOrEmpty(undefined), '');
+});
+
+// ---- Field keyword: where the word appears decides the group (spec §5.3, 20261206 대표 A안)
+const school = (o) => ({ availableAreas: '', restrictedAreas: '', admissionNotes: '', majorRestrictionNote: '', majorRestriction: '', ...o });
+
+test('keyword match groups: restrictions beat availability, Open schools without the word are their own group', () => {
+    const m = RequirementsLib.areaKeywordMatch;
+    assert.strictEqual(m(school({ availableAreas: 'Law, Business' }), 'law'), 'available');
+    assert.strictEqual(m(school({ restrictedAreas: 'Law' }), 'law'), 'restricted');
+    assert.strictEqual(m(school({ majorRestrictionNote: 'Law is not open to exchange students.' }), 'law'), 'restricted');
+    assert.strictEqual(m(school({ availableAreas: 'Law', restrictedAreas: 'Law (year-long only)' }), 'law'), 'restricted');
+    assert.strictEqual(m(school({ admissionNotes: 'Law courses taught in English' }), 'law'), 'mentioned');
+    assert.strictEqual(m(school({ majorRestriction: 'Open' }), 'law'), 'open-unlisted');
+    assert.strictEqual(m(school({ majorRestriction: 'Restricted' }), 'law'), '');
+    assert.strictEqual(m(school({ availableAreas: 'Law' }), '  '), 'all');
+});
+
+test('keyword matches at the start of a word only, ignoring case and accents', () => {
+    const m = RequirementsLib.areaKeywordMatch;
+    assert.strictEqual(m(school({ availableAreas: 'Department of History' }), 'art'), '');
+    assert.strictEqual(m(school({ availableAreas: 'Fine Arts' }), 'art'), 'available');
+    assert.strictEqual(m(school({ availableAreas: 'Économie' }), 'econ'), 'available');
+    assert.strictEqual(m(school({ restrictedAreas: 'Mathématiques' }), 'mathematiques'), 'restricted');
+});
+
+test('Korean field names search their English terms', () => {
+    assert.deepStrictEqual(RequirementsLib.keywordNeedles('법학'), { needles: ['law'], translated: true });
+    assert.deepStrictEqual(RequirementsLib.keywordNeedles(' 경영 '), { needles: ['business', 'management'], translated: true });
+    assert.deepStrictEqual(RequirementsLib.keywordNeedles('Law'), { needles: ['law'], translated: false });
+    assert.deepStrictEqual(RequirementsLib.keywordNeedles('고고학'), { needles: [], translated: false });
+    assert.strictEqual(RequirementsLib.areaKeywordMatch(school({ restrictedAreas: 'Medicine' }), '의학'), 'restricted');
+});
+
+test('boolean keyword helper keeps its old meaning: the word appears somewhere', () => {
+    assert.strictEqual(RequirementsLib.areaKeywordMatches(school({ majorRestriction: 'Open' }), 'law'), false);
+    assert.strictEqual(RequirementsLib.areaKeywordMatches(school({ majorRestrictionNote: 'Law is closed.' }), 'law'), true);
+});

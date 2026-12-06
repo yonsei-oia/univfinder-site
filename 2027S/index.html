@@ -50,6 +50,8 @@
     <script src="/lib/seasonal.js"></script>
     <script src="/lib/campus_map.js"></script>
     <script src="/lib/hashroute.js"></script>
+    <!-- English / Korean switch for the page's own words (unit-tested in 2027S/tests/i18n.test.js) -->
+    <script src="/lib/i18n.js"></script>
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Host Universities | Yonsei OIA">
@@ -159,7 +161,10 @@
             margin: 0 auto;
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 10px 14px;
+            /* When the tabs + language switch do not fit beside the logo, they
+               drop to the next line instead of running off the right edge. */
+            flex-wrap: wrap;
         }
         .site-header__brand-group {
             display: flex;
@@ -198,6 +203,22 @@
         }
         .site-header__external svg { width: 11px; height: 11px; opacity: 0.7; }
 
+        /* EN | 한국어 switch — the page's own words only; school data stays English */
+        .lang-switch {
+            display: inline-flex; flex: 0 0 auto;
+            border: 1px solid var(--line); border-radius: 6px; overflow: hidden;
+        }
+        .lang-switch button {
+            padding: 8px 11px; font-size: 13px; font-weight: 500; line-height: 1;
+            background: transparent; color: var(--ink-muted); border: 0; cursor: pointer;
+            font-family: inherit;
+        }
+        .lang-switch button + button { border-left: 1px solid var(--line); }
+        .lang-switch button[aria-pressed="true"] { background: var(--brand); color: #fff; font-weight: 600; }
+        .lang-switch button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+        /* Korean wraps between words, not inside one ("프로그/램"); a word too long for its box may still break. */
+        html[lang="ko"] body { word-break: keep-all; overflow-wrap: break-word; }
+
         /* Info-session banner tab — same pill as 27s-info-session's site-nav */
         .site-nav { margin-left: auto; display: flex; gap: 4px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
         .site-nav__tab {
@@ -212,6 +233,9 @@
 
         @media (max-width: 540px) {
             .site-header__inner { flex-wrap: wrap; gap: 10px 14px; }
+            /* The logo + title row takes the full width and lets the title wrap,
+               instead of running past the right edge. */
+            .site-header__brand-group { flex: 1 1 100%; min-width: 0; }
             .site-nav { margin-left: 0; width: 100%; }
             .site-nav__tab { flex: 1; justify-content: center; }
             .site-header__external { margin-left: auto; }
@@ -371,6 +395,15 @@
         .toefl-scale { flex-basis: 100%; }
         .input-field.input-field--band { min-width: 120px; }
         .keyword-caveat { font-size: 12px; color: var(--gray-700); margin: 4px 0 0; }
+        .keyword-more { margin: 6px 0 0; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+            color: var(--yonsei-blue, #003976); background: #fff; border: 1px solid var(--gray-300, #d1d5db); border-radius: 6px; }
+        .keyword-more[aria-pressed="true"] { background: var(--gray-100, #f3f4f6); }
+        .spec-item-wide { grid-column: 1 / -1; }
+        .kw-tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 9px;
+            font-size: 11px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
+        .kw-tag.is-available { background: #e7f5ec; color: #16703a; }
+        .kw-tag.is-mentioned { background: #eef0f4; color: #475467; }
+        .kw-tag.is-restricted { background: #fff4e5; color: #b54708; }
         .input-field { flex: 1; min-width: 200px; }
         .input-field label {
             display: block;
@@ -968,6 +1001,12 @@
         .site-footer p { line-height: 1.45; }
         .site-footer .footer-nowrap { white-space: nowrap; }   /* break only at the middle dot (oia CLAUDE.md §9.1) */
         .site-footer p + p { margin-top: 5px; }
+        /* On the narrowest phones the first unbreakable chunk is wider than the
+           column; shrink a little rather than break it (§9.1). */
+        @media (max-width: 360px) {
+            .site-footer { padding-left: 12px; padding-right: 12px; }
+            .site-footer p { font-size: 11px; }
+        }
         .site-footer .footer-notice {
             max-width: 640px;
             margin-left: auto;
@@ -1364,6 +1403,7 @@
         toefl_new_overall: 'Revised TOEFL overall', toefl_new_reading: 'Revised TOEFL reading',
         toefl_new_listening: 'Revised TOEFL listening', toefl_new_speaking: 'Revised TOEFL speaking',
         toefl_new_writing: 'Revised TOEFL writing', major_restriction: 'Majors',
+        major_restriction_note: 'Majors note',
       };
       // Stored values -> the wording students see elsewhere on the page
       // (major: the Majors filter labels; round_status: the status badges).
@@ -1373,24 +1413,30 @@
         round_status: { open: 'Recruiting', tbd: 'Being confirmed',
                         not_offered: 'Not offered this term', other_round: 'Other round only' },
       };
-      function valueFmt(field, v) {
+      // tr: optional translator for the page's own words (labels, fixed values);
+      // stored text (numbers, notes) passes through unchanged.
+      function same(s) { return s; }
+      function valueFmt(field, v, tr) {
+        tr = tr || same;
         if (v === null || v === undefined || v === '') return '—';
-        if (VALUE_LABELS[field] && VALUE_LABELS[field][v]) return VALUE_LABELS[field][v];
-        if (field === 'scholarship') return v === 'Y' ? 'Available' : (v === 'N' ? 'Not available' : String(v));
-        if (v === 'Y') return 'Yes';
-        if (v === 'N') return 'No';
+        if (VALUE_LABELS[field] && VALUE_LABELS[field][v]) return tr(VALUE_LABELS[field][v]);
+        // Revised TOEFL 1.0 is stored for "No minimum" (spec §5.1).
+        if (field.indexOf('toefl_new_') === 0 && Number(v) === 1) return tr('No minimum');
+        if (field === 'scholarship') return v === 'Y' ? tr('Available') : (v === 'N' ? tr('Not available') : String(v));
+        if (v === 'Y') return tr('Yes');
+        if (v === 'N') return tr('No');
         return String(v);
       }
-      function formatChange(c) {
-        var label = FIELD_LABELS[c.field] || c.field;
-        var from = valueFmt(c.field, c.from);
-        var to = valueFmt(c.field, c.to);
+      function formatChange(c, tr) {
+        var label = FIELD_LABELS[c.field] ? (tr || same)(FIELD_LABELS[c.field]) : c.field;
+        var from = valueFmt(c.field, c.from, tr);
+        var to = valueFmt(c.field, c.to, tr);
         return from === '—' ? (label + ' → ' + to) : (label + ' ' + from + ' → ' + to);
       }
-      function describeEntry(entry) {
+      function describeEntry(entry, tr) {
         if (entry.note && String(entry.note).trim()) return String(entry.note).trim();
-        if (entry.kind === 'added') return 'Added to the program';
-        if (entry.changes && entry.changes.length) return entry.changes.map(formatChange).join('; ');
+        if (entry.kind === 'added') return (tr || same)('Added to the program');
+        if (entry.changes && entry.changes.length) return entry.changes.map(function (c) { return formatChange(c, tr); }).join('; ');
         return '—';
       }
       function withinDays(dateStr, days, nowMs) {
@@ -1414,7 +1460,7 @@
       function labelStyle(label) {
         return LABEL_STYLES[label] || { bg: '#eef1f5', color: '#3a4654', border: '1.5px solid transparent' };
       }
-      root.UF = { NEW_UPDATED_WINDOW_DAYS: NEW_UPDATED_WINDOW_DAYS, FIELD_LABELS: FIELD_LABELS,
+      root.UF = { NEW_UPDATED_WINDOW_DAYS: NEW_UPDATED_WINDOW_DAYS, FIELD_LABELS: FIELD_LABELS, VALUE_LABELS: VALUE_LABELS,
         valueFmt: valueFmt, formatChange: formatChange, describeEntry: describeEntry,
         withinDays: withinDays, deriveLabels: deriveLabels, labelStyle: labelStyle };
     })(typeof window !== 'undefined' ? window : globalThis);
@@ -1426,8 +1472,20 @@ const {
   useState,
   useEffect,
   useMemo,
-  useCallback
+  useCallback,
+  useContext,
+  createContext
 } = React;
+const LangContext = createContext('en');
+function makeTr(lang) {
+  const t = (text, vars) => I18nLib.t(lang, text, vars);
+  t.v = (value, vars) => value ? I18nLib.t(lang, String(value), vars) : value;
+  t.lang = lang;
+  return t;
+}
+function useT() {
+  return makeTr(useContext(LangContext));
+}
 const SEMESTER_OVERRIDE = '';
 const SEMESTER_CODE = SEMESTER_OVERRIDE || TermLib.codeFromPath(window.location.pathname) || TermLib.codeForDate(new Date());
 const TERM_SK = SEMESTER_CODE + '_';
@@ -2099,6 +2157,8 @@ const mapMasterRow = (row, index, updatesBySlug, contentMap) => {
       writing: parseBandOrNull(row.toefl_new_writing)
     },
     majorRestriction: (row.major_restriction || '').trim(),
+    majorRestrictionNote: (row.major_restriction_note || '').trim(),
+    majorRestrictionSource: RequirementsLib.httpUrlOrEmpty(row.major_restriction_source),
     lang2Level: (row.lang2_level || '').trim(),
     languageOtherNotes: row.language_other_notes || '',
     availableAreas: row.available_areas || '',
@@ -2260,7 +2320,8 @@ const acceptsCalendarYear = u => u.fallCalendarYear || u.springCalendarYear;
 function passesFilter(u, filters, opts) {
   const {
     favorites = [],
-    showFavoritesOnly = false
+    showFavoritesOnly = false,
+    showOpenUnlisted = false
   } = opts || {};
   if (showFavoritesOnly && !favorites.includes(favKey(u))) return false;
   if (filters.uicOnly && !isUIC(u)) return false;
@@ -2293,7 +2354,11 @@ function passesFilter(u, filters, opts) {
     if (parseInt(filters.toefl, 10) < u.toefl) return false;
   }
   if (filters.majorRestriction && !RequirementsLib.majorMatches(u, filters.majorRestriction)) return false;
-  if (filters.areaKeyword && !RequirementsLib.areaKeywordMatches(u, filters.areaKeyword)) return false;
+  if (filters.areaKeyword && filters.areaKeyword.trim()) {
+    const km = RequirementsLib.areaKeywordMatch(u, filters.areaKeyword);
+    if (!km) return false;
+    if (km === 'open-unlisted' && !showOpenUnlisted) return false;
+  }
   if (filters.nonEnglishLanguage) {
     if (u.language2 !== filters.nonEnglishLanguage) return false;
     if (filters.nonEnglishLevel) {
@@ -2307,40 +2372,54 @@ function passesFilter(u, filters, opts) {
   }
   return true;
 }
-function buildActiveChips(filters) {
+function buildActiveChips(filters, t) {
   const chips = [];
   const add = (key, label, reset) => chips.push({
     key,
     label,
     reset
   });
-  if (filters.studentType) add('studentType', `Student: ${filters.studentType}`, {
+  if (filters.studentType) add('studentType', t('Student: {value}', {
+    value: t.v(filters.studentType)
+  }), {
     studentType: ''
   });
-  if (filters.languageRegion) add('languageRegion', `Language: ${filters.languageRegion}`, {
+  if (filters.languageRegion) add('languageRegion', t('Language: {value}', {
+    value: t.v(filters.languageRegion)
+  }), {
     languageRegion: ''
   });
   TermLib.semesterOptions(SEMESTER.code).forEach(opt => {
-    if (filters[opt.key]) add(opt.key, `Term: ${opt.chip}`, {
+    if (filters[opt.key]) add(opt.key, t('Term: {value}', {
+      value: t.v(opt.chip)
+    }), {
       [opt.key]: false
     });
   });
-  if (filters.continent) add('continent', `Continent: ${filters.continent}`, {
+  if (filters.continent) add('continent', t('Continent: {value}', {
+    value: t.v(filters.continent)
+  }), {
     continent: '',
     country: '',
     university: ''
   });
   if (filters.country) {
     const flag = COUNTRY_FLAGS[filters.country] || '';
-    add('country', `Country: ${flag ? flag + ' ' : ''}${filters.country}`, {
+    add('country', t('Country: {value}', {
+      value: `${flag ? flag + ' ' : ''}${filters.country}`
+    }), {
       country: '',
       university: ''
     });
   }
-  if (filters.university) add('university', `University: ${filters.university}`, {
+  if (filters.university) add('university', t('University: {value}', {
+    value: filters.university
+  }), {
     university: ''
   });
-  if (filters.universitySearch) add('universitySearch', `Search: "${filters.universitySearch}"`, {
+  if (filters.universitySearch) add('universitySearch', t('Search: "{value}"', {
+    value: filters.universitySearch
+  }), {
     universitySearch: ''
   });
   if (filters.gpa) {
@@ -2350,7 +2429,10 @@ function buildActiveChips(filters) {
   }
   if (filters.toeflScale === 'revised') {
     Object.entries(REVISED_TOEFL_KEYS).forEach(([s, k]) => {
-      if (String(filters[k] || '').trim()) add(k, `Revised TOEFL ${REVISED_TOEFL_LABELS[s]} ≥ ${filters[k]}`, {
+      if (String(filters[k] || '').trim()) add(k, t('Revised TOEFL {section} ≥ {value}', {
+        section: t.v(REVISED_TOEFL_LABELS[s]),
+        value: filters[k]
+      }), {
         [k]: ''
       });
     });
@@ -2358,31 +2440,39 @@ function buildActiveChips(filters) {
     toefl: ''
   });
   if (filters.majorRestriction && filters.majorRestriction.length !== ALL_MAJOR_VALUES.length) {
-    const labels = RequirementsLib.MAJOR_OPTIONS.filter(o => filters.majorRestriction.includes(o.value)).map(o => o.label);
-    add('majorRestriction', `Majors: ${labels.length ? labels.join(', ') : 'none selected'}`, {
+    const labels = RequirementsLib.MAJOR_OPTIONS.filter(o => filters.majorRestriction.includes(o.value)).map(o => t.v(o.label));
+    add('majorRestriction', t('Majors: {value}', {
+      value: labels.length ? labels.join(', ') : t('none selected')
+    }), {
       majorRestriction: ALL_MAJOR_VALUES
     });
   }
-  if (filters.areaKeyword && filters.areaKeyword.trim()) add('areaKeyword', `Field keyword: "${filters.areaKeyword.trim()}"`, {
+  if (filters.areaKeyword && filters.areaKeyword.trim()) add('areaKeyword', t('Field keyword: "{value}"', {
+    value: filters.areaKeyword.trim()
+  }), {
     areaKeyword: ''
   });
-  if (filters.nonEnglishLanguage) add('nonEnglishLanguage', `Language: ${filters.nonEnglishLanguage}`, {
+  if (filters.nonEnglishLanguage) add('nonEnglishLanguage', t('Language: {value}', {
+    value: t.v(filters.nonEnglishLanguage)
+  }), {
     nonEnglishLanguage: '',
     nonEnglishLevel: ''
   });
-  if (filters.nonEnglishLevel) add('nonEnglishLevel', `Level: ${filters.nonEnglishLevel}`, {
+  if (filters.nonEnglishLevel) add('nonEnglishLevel', t('Level: {value}', {
+    value: filters.nonEnglishLevel
+  }), {
     nonEnglishLevel: ''
   });
-  if (filters.uicOnly) add('uicOnly', 'UIC Exclusive only', {
+  if (filters.uicOnly) add('uicOnly', t('UIC Exclusive only'), {
     uicOnly: false
   });
-  if (filters.uicExclude) add('uicExclude', 'UIC excluded', {
+  if (filters.uicExclude) add('uicExclude', t('UIC excluded'), {
     uicExclude: false
   });
-  if (filters.scholarshipOnly) add('scholarshipOnly', 'Scholarship available', {
+  if (filters.scholarshipOnly) add('scholarshipOnly', t('Scholarship available'), {
     scholarshipOnly: false
   });
-  if (filters.updateOnly) add('updateOnly', 'Updated only', {
+  if (filters.updateOnly) add('updateOnly', t('Updated only'), {
     updateOnly: false
   });
   return chips;
@@ -2432,6 +2522,14 @@ function App({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [usingMock, setUsingMock] = useState(false);
+  const [lang, setLang] = useState(() => I18nLib.initialLang(localStorage));
+  const t = makeTr(lang);
+  useEffect(() => {
+    try {
+      localStorage.setItem(I18nLib.STORAGE_KEY, lang);
+    } catch (_) {}
+    document.documentElement.lang = lang;
+  }, [lang]);
   const [programs, setPrograms] = useState([]);
   const [seasonalConfig, setSeasonalConfig] = useState({});
   const [selectedProgram, setSelectedProgram] = useState(null);
@@ -2452,6 +2550,10 @@ function App({
   const [favorites, setFavorites] = useState(() => loadFromStorage(localStorage, `${TERM_SK}favorites`, []));
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [hideNotRecruiting, setHideNotRecruiting] = useState(false);
+  const [showOpenUnlisted, setShowOpenUnlisted] = useState(false);
+  useEffect(() => {
+    setShowOpenUnlisted(false);
+  }, [filters.areaKeyword]);
   const [visits, setVisits] = useState(null);
   useEffect(() => {
     if (!VISIT_COUNTER_URL) return;
@@ -2622,15 +2724,15 @@ function App({
   const gpaWarning = useMemo(() => {
     if (!filters.gpa) return '';
     const v = parseFloat(filters.gpa);
-    if (isNaN(v) || v < 0 || v > 4.3) return 'GPA must be between 0.0 and 4.3.';
+    if (isNaN(v) || v < 0 || v > 4.3) return t('GPA must be between 0.0 and 4.3.');
     return '';
-  }, [filters.gpa]);
+  }, [filters.gpa, lang]);
   const toeflWarning = useMemo(() => {
     if (!filters.toefl) return '';
     const v = parseInt(filters.toefl, 10);
-    if (isNaN(v) || v < 0 || v > 120) return 'TOEFL iBT must be between 0 and 120.';
+    if (isNaN(v) || v < 0 || v > 120) return t('TOEFL iBT must be between 0 and 120.');
     return '';
-  }, [filters.toefl]);
+  }, [filters.toefl, lang]);
   const linkify = text => {
     if (!text) return text;
     const splitRe = /(https?:\/\/[^\s]+)/g;
@@ -2650,9 +2752,20 @@ function App({
     if (gpaWarning || toeflWarning) return [];
     return universities.filter(u => passesFilter(u, filters, {
       favorites,
-      showFavoritesOnly
+      showFavoritesOnly,
+      showOpenUnlisted
     }));
-  }, [universities, filters, favorites, showFavoritesOnly, gpaWarning, toeflWarning]);
+  }, [universities, filters, favorites, showFavoritesOnly, showOpenUnlisted, gpaWarning, toeflWarning]);
+  const keywordActive = !!(filters.areaKeyword && filters.areaKeyword.trim());
+  const keywordInfo = useMemo(() => RequirementsLib.keywordNeedles(filters.areaKeyword), [filters.areaKeyword]);
+  const openUnlistedCount = useMemo(() => {
+    if (!keywordActive || gpaWarning || toeflWarning) return 0;
+    return universities.filter(u => RequirementsLib.areaKeywordMatch(u, filters.areaKeyword) === 'open-unlisted' && passesFilter(u, filters, {
+      favorites,
+      showFavoritesOnly,
+      showOpenUnlisted: true
+    })).length;
+  }, [universities, filters, favorites, showFavoritesOnly, keywordActive, gpaWarning, toeflWarning]);
   const sortedUniversities = useMemo(() => {
     const arr = [...filteredUniversities];
     switch (sortBy) {
@@ -2685,10 +2798,14 @@ function App({
     }
     const recruiting = arr.filter(u => TermLib.isRecruiting(u, SEMESTER.code));
     const pending = arr.filter(u => !TermLib.isRecruiting(u, SEMESTER.code) && !TermLib.isClosed(u, SEMESTER.code));
-    if (hideNotRecruiting) return [...recruiting, ...pending];
-    const closed = arr.filter(u => TermLib.isClosed(u, SEMESTER.code));
-    return [...recruiting, ...pending, ...closed];
-  }, [filteredUniversities, sortBy, hideNotRecruiting]);
+    const closed = hideNotRecruiting ? [] : arr.filter(u => TermLib.isClosed(u, SEMESTER.code));
+    const out = [...recruiting, ...pending, ...closed];
+    if (filters.areaKeyword && filters.areaKeyword.trim()) {
+      const rank = u => RequirementsLib.KEYWORD_GROUP_RANK[RequirementsLib.areaKeywordMatch(u, filters.areaKeyword)] ?? 9;
+      out.sort((a, b) => rank(a) - rank(b));
+    }
+    return out;
+  }, [filteredUniversities, sortBy, hideNotRecruiting, filters.areaKeyword]);
   const modalIdx = useMemo(() => {
     if (!selectedUniversity) return -1;
     return sortedUniversities.findIndex(u => u.id === selectedUniversity.id);
@@ -2885,13 +3002,13 @@ function App({
       setExporting(null);
     }
   };
-  const activeChips = useMemo(() => buildActiveChips(filters), [filters]);
+  const activeChips = useMemo(() => buildActiveChips(filters, t), [filters, lang]);
   if (loading) {
     return React.createElement("div", {
       className: "loading-state"
     }, React.createElement("div", {
       className: "spinner"
-    }), React.createElement("p", null, "Loading data\u2026"));
+    }), React.createElement("p", null, t('Loading data…')));
   }
   if (error) {
     return React.createElement("div", {
@@ -2901,12 +3018,12 @@ function App({
       "aria-hidden": "true"
     }, React.createElement(IconAlert, null)), React.createElement("div", {
       className: "error-state-text"
-    }, "Failed to load data."), React.createElement("div", {
+    }, t('Failed to load data.')), React.createElement("div", {
       className: "error-state-detail"
     }, error), React.createElement("button", {
       className: "error-retry-btn",
       onClick: loadData
-    }, "Try again"));
+    }, t('Try again')));
   }
   const clearAllFilters = () => {
     setFilters(DEFAULT_FILTERS);
@@ -2916,17 +3033,19 @@ function App({
     ...prev,
     ...reset
   }));
-  return React.createElement(React.Fragment, null, React.createElement("a", {
+  return React.createElement(LangContext.Provider, {
+    value: lang
+  }, React.createElement("a", {
     href: "#main",
     className: "skip-link"
-  }, "Skip to content"), React.createElement("header", {
+  }, t('Skip to content')), React.createElement("header", {
     className: "site-header"
   }, React.createElement("div", {
     className: "site-header__inner"
   }, React.createElement("a", {
     href: "#",
     className: "site-header__brand-group",
-    "aria-label": "Home"
+    "aria-label": t('Home')
   }, React.createElement("img", {
     src: "/assets/yonsei-logo.png",
     alt: "Yonsei University",
@@ -2934,7 +3053,7 @@ function App({
     translate: "no"
   }), React.createElement("div", {
     className: "site-header__org-text"
-  }, React.createElement("strong", null, IS_SEASONAL ? '계절학기 해외파견 배정 가능 대학' : `${SEMESTER.korean} 해외파견 배정 가능 대학`), React.createElement("span", {
+  }, React.createElement("strong", null, IS_SEASONAL ? t('Seasonal Program Host Universities') : lang === 'ko' ? `${SEMESTER.korean} 해외파견 배정 가능 대학` : `${SEMESTER.full} Host Universities`), React.createElement("span", {
     translate: "no"
   }, "Yonsei University \xB7 Office of International Affairs"))), IS_SEASONAL ? React.createElement("a", {
     href: "/",
@@ -2942,21 +3061,21 @@ function App({
   }, "\u2190 OIA UnivFinder") : React.createElement("a", {
     href: "/seasonal/",
     className: "cross-nav"
-  }, "Summer/Winter Finder \u2192"), HEADER_LINKS.length > 0 && React.createElement("nav", {
+  }, t('Summer/Winter Finder'), " \u2192"), HEADER_LINKS.length > 0 && React.createElement("nav", {
     className: "site-nav",
-    "aria-label": "Related links"
+    "aria-label": t('Related links')
   }, HEADER_LINKS.map(l => React.createElement("a", {
     key: l.label,
     href: safeHttpUrl(l.url),
     target: "_blank",
     rel: "noopener noreferrer",
     className: "site-nav__tab"
-  }, l.label))), React.createElement("a", {
+  }, t.v(l.label)))), React.createElement("a", {
     href: "https://oia.yonsei.ac.kr",
     target: "_blank",
     rel: "noopener noreferrer",
     className: "site-header__external"
-  }, "OIA Official Website", React.createElement("svg", {
+  }, t('OIA Official Website'), React.createElement("svg", {
     viewBox: "0 0 12 12",
     fill: "none",
     "aria-hidden": "true"
@@ -2966,19 +3085,37 @@ function App({
     strokeWidth: "1.5",
     strokeLinecap: "round",
     strokeLinejoin: "round"
-  }))))), boot && boot.mode === 'archived' && boot.meta && React.createElement("div", {
+  }))), React.createElement("div", {
+    className: "lang-switch",
+    role: "group",
+    "aria-label": "Language / \uC5B8\uC5B4"
+  }, React.createElement("button", {
+    type: "button",
+    lang: "en",
+    "aria-pressed": lang === 'en',
+    onClick: () => setLang('en')
+  }, "EN"), React.createElement("button", {
+    type: "button",
+    lang: "ko",
+    "aria-pressed": lang === 'ko',
+    onClick: () => setLang('ko')
+  }, "\uD55C\uAD6D\uC5B4")))), boot && boot.mode === 'archived' && boot.meta && React.createElement("div", {
     className: "term-banner",
     role: "status"
   }, React.createElement("div", {
     className: "term-banner__inner"
-  }, "Archived: ", SEMESTER.full, " round (selection closed). For the current round, go to", ' ', React.createElement("a", {
+  }, t('Archived: {term} round (selection closed). For the current round, go to', {
+    term: SEMESTER.full
+  }), ' ', React.createElement("a", {
     href: `/${boot.meta.current_term}/`
   }, semesterCodeToFullName(boot.meta.current_term)), ".")), boot && boot.mode === 'preview' && React.createElement("div", {
     className: "term-banner",
     role: "status"
   }, React.createElement("div", {
     className: "term-banner__inner"
-  }, "Preview: ", SEMESTER.full, " data is still being confirmed.")), React.createElement("section", {
+  }, t('Preview: {term} data is still being confirmed.', {
+    term: SEMESTER.full
+  }))), React.createElement("section", {
     className: "hero",
     "aria-labelledby": "page-title"
   }, React.createElement("div", {
@@ -2987,34 +3124,34 @@ function App({
     className: "hero__top"
   }, React.createElement("p", {
     className: "hero__eyebrow"
-  }, IS_SEASONAL ? 'Yonsei OIA · Seasonal Programs' : `Exchange University Finder · ${SEMESTER.full}`), visits && React.createElement("div", {
+  }, IS_SEASONAL ? `Yonsei OIA · ${t('Seasonal Programs')}` : `${t('Exchange University Finder')} · ${SEMESTER.full}`), visits && React.createElement("div", {
     className: "hero__counter",
-    "aria-label": "Visitor count"
+    "aria-label": t('Visitor count')
   }, React.createElement("span", {
     className: "hero__counter-item"
   }, React.createElement("span", {
     className: "hero__counter-label"
-  }, "TODAY"), React.createElement("strong", null, visits.today.toLocaleString())), React.createElement("span", {
+  }, t('TODAY')), React.createElement("strong", null, visits.today.toLocaleString())), React.createElement("span", {
     className: "hero__counter-sep",
     "aria-hidden": "true"
   }, "\xB7"), React.createElement("span", {
     className: "hero__counter-item"
   }, React.createElement("span", {
     className: "hero__counter-label"
-  }, "TOTAL"), React.createElement("strong", null, visits.total.toLocaleString())))), React.createElement("h1", {
+  }, t('TOTAL')), React.createElement("strong", null, visits.total.toLocaleString())))), React.createElement("h1", {
     id: "page-title",
     className: "hero__title"
-  }, IS_SEASONAL ? seasonalConfig.season_label || 'Seasonal Program' : '해외파견 프로그램 배정 가능 대학'), React.createElement("p", {
+  }, IS_SEASONAL ? seasonalConfig.season_label || t('Seasonal Program') : t('Host Universities for Outbound Exchange')), React.createElement("p", {
     className: "hero__subtitle"
-  }, IS_SEASONAL ? 'Seasonal Program Finder' : 'List of Host Universities for Yonsei Outbound Exchange Program'), React.createElement("p", {
+  }, IS_SEASONAL ? t('Seasonal Program Finder') : t('List of Host Universities for Yonsei Outbound Exchange Program')), React.createElement("p", {
     className: "hero__lede"
-  }, IS_SEASONAL ? 'Short-term Summer and Winter programs at Yonsei OIA partner universities, separate from the regular semester exchange. Search by university or program name, and open a program for fees, scholarship, and eligibility details.' : '연세대학교 국제처가 운영하는 교환학생 프로그램에서 지원 가능한 해외 파트너 대학 명단입니다. 대륙·언어·학점·어학 요건으로 좁혀 검색하고, 관심 학교는 즐겨찾기에 담아 비교해 보세요.'), React.createElement("dl", {
+  }, IS_SEASONAL ? t('Short-term Summer and Winter programs at Yonsei OIA partner universities, separate from the regular semester exchange. Search by university or program name, and open a program for fees, scholarship, and eligibility details.') : t('Partner universities open to applicants in the exchange programs run by the Office of International Affairs, Yonsei University. Narrow the list by continent, language, GPA and language scores, and star the schools you want to compare.')), React.createElement("dl", {
     className: "hero__meta"
-  }, IS_SEASONAL ? seasonalConfig && seasonalConfig.is_live === false ? null : React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("dt", null, "Programs"), React.createElement("dd", null, programs.length)), React.createElement("div", null, React.createElement("dt", null, "Quota"), React.createElement("dd", null, programs.reduce((s, p) => s + (Number(p.quota) || 0), 0))), React.createElement("div", null, React.createElement("dt", null, "Countries"), React.createElement("dd", null, new Set(programs.map(p => p.country).filter(Boolean)).size))) : React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("dt", null, "Total"), React.createElement("dd", null, stats.total)), React.createElement("div", null, React.createElement("dt", null, "Quota"), React.createElement("dd", null, stats.quotaKnown ? stats.totalQuota : 'TBA')), React.createElement("div", null, React.createElement("dt", null, "Countries"), React.createElement("dd", null, stats.countries)), React.createElement("div", null, React.createElement("dt", null, "Americas"), React.createElement("dd", null, stats.americas)), React.createElement("div", null, React.createElement("dt", null, "Asia/Oceania"), React.createElement("dd", null, stats.asiaOceania)), React.createElement("div", null, React.createElement("dt", null, "Europe"), React.createElement("dd", null, stats.europe)), React.createElement("div", null, React.createElement("dt", null, "English"), React.createElement("dd", null, stats.english)), React.createElement("div", null, React.createElement("dt", null, "Non-English"), React.createElement("dd", null, stats.nonEnglish)))))), React.createElement("div", {
+  }, IS_SEASONAL ? seasonalConfig && seasonalConfig.is_live === false ? null : React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("dt", null, t('Programs')), React.createElement("dd", null, programs.length)), React.createElement("div", null, React.createElement("dt", null, t('Quota')), React.createElement("dd", null, programs.reduce((s, p) => s + (Number(p.quota) || 0), 0))), React.createElement("div", null, React.createElement("dt", null, t('Countries')), React.createElement("dd", null, new Set(programs.map(p => p.country).filter(Boolean)).size))) : React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("dt", null, t('Total')), React.createElement("dd", null, stats.total)), React.createElement("div", null, React.createElement("dt", null, t('Quota')), React.createElement("dd", null, stats.quotaKnown ? stats.totalQuota : t('TBA'))), React.createElement("div", null, React.createElement("dt", null, t('Countries')), React.createElement("dd", null, stats.countries)), React.createElement("div", null, React.createElement("dt", null, t.v('Americas')), React.createElement("dd", null, stats.americas)), React.createElement("div", null, React.createElement("dt", null, t.v('Asia/Oceania')), React.createElement("dd", null, stats.asiaOceania)), React.createElement("div", null, React.createElement("dt", null, t.v('Europe')), React.createElement("dd", null, stats.europe)), React.createElement("div", null, React.createElement("dt", null, t.v('English')), React.createElement("dd", null, stats.english)), React.createElement("div", null, React.createElement("dt", null, t.v('Non-English')), React.createElement("dd", null, stats.nonEnglish)))))), React.createElement("div", {
     className: "notice-bar"
   }, React.createElement("div", {
     className: "notice-inner"
-  }, IS_SEASONAL ? React.createElement(React.Fragment, null, React.createElement("p", null, React.createElement("strong", null, "\uC720\uC758\uC0AC\uD56D:"), " \uC774 \uBAA9\uB85D\uC740 \uD558\uACC4(Summer)\xB7\uB3D9\uACC4(Winter) \uACC4\uC808\uD559\uAE30 \uD504\uB85C\uADF8\uB7A8\uC73C\uB85C, \uC815\uADDC \uD559\uAE30 \uAD50\uD658\uD559\uC0DD(Regular semester exchange)\uACFC\uB294 \uBCC4\uB3C4\uB85C \uC6B4\uC601\uB429\uB2C8\uB2E4. \uD559\uBE44, \uC7A5\uD559\uAE08, \uB9C8\uAC10\uC77C \uB4F1 \uC138\uBD80 \uC870\uAC74\uC740 \uBCC0\uACBD\uB420 \uC218 \uC788\uC73C\uB2C8 \uC9C0\uC6D0 \uC804 \uAD6D\uC81C\uCC98 \uACF5\uC9C0\uC0AC\uD56D\uC744 \uD1B5\uD574 \uCD5C\uC885 \uD655\uC778\uD558\uC2DC\uAE30 \uBC14\uB78D\uB2C8\uB2E4."), React.createElement("p", null, React.createElement("strong", null, "Notice:"), " This list shows short-term Summer and Winter seasonal programs, separate from the regular semester exchange. Program fees, scholarships, and deadlines are subject to change; please confirm final details through the OIA notice board before applying.")) : React.createElement(React.Fragment, null, React.createElement("p", null, React.createElement("strong", null, "\uC720\uC758\uC0AC\uD56D:"), " \uC5F0\uC138\uB300\uD559\uAD50 \uAD6D\uC81C\uCC98\uC640 \uAD50\uD658\uD559\uC0DD \uD611\uC815\uC744 \uB9FA\uC740 \uD574\uC678 \uB300\uD559 \uBAA9\uB85D\uC785\uB2C8\uB2E4. \uC77C\uBD80 \uB2E8\uACFC\uB300\uD559 \uB2E8\uB3C5 \uAD50\uD658 \uD504\uB85C\uADF8\uB7A8\uC744 \uC6B4\uC601\uD558\uB294 \uB300\uD559\uC740 \uAC80\uC0C9\uB418\uC9C0 \uC54A\uC744 \uC218 \uC788\uC73C\uBBC0\uB85C, \uD574\uB2F9 \uACBD\uC6B0\uB294 \uC18C\uC18D \uB2E8\uACFC\uB300\uD559\uC73C\uB85C \uBB38\uC758 \uBC14\uB78D\uB2C8\uB2E4. \uAD50\uD658\uB300\uD559\uC758 \uBAA8\uC9D1 \uC778\uC6D0, \uC9C0\uC6D0 \uC790\uACA9, \uC138\uBD80 \uC870\uAC74\uC740 \uB9E4 \uD559\uAE30 \uBCC0\uACBD\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uB610\uD55C, \uC5EC\uAE30\uC5D0 \uC548\uB0B4\uB41C \uC5B4\uD559 \uC131\uC801 \uBC0F GPA \uAE30\uC900\uC740 \uCD5C\uC18C \uC694\uAC74\uC774\uBA70, \uCD5C\uC885 \uC120\uBC1C \uC5EC\uBD80\uB294 \uC0C1\uB300\uAD50\uC758 \uC2EC\uC0AC\uB97C \uD1B5\uD574 \uACB0\uC815\uB429\uB2C8\uB2E4."), React.createElement("p", null, React.createElement("strong", null, "Notice:"), " This list shows OIA partner universities with student exchange agreements through Yonsei University's Office of International Affairs. Some colleges or departments that operate exchange programs exclusively may not appear in this list; in such cases, please contact your college or department for further information. Exchange conditions may change each semester. The language proficiency and GPA requirements listed here represent the minimum requirements; final admission decisions are made by the host institution."), usingMock && React.createElement("p", {
+  }, IS_SEASONAL ? React.createElement(React.Fragment, null, lang === 'ko' && React.createElement("p", null, React.createElement("strong", null, "\uC720\uC758\uC0AC\uD56D:"), " \uC774 \uBAA9\uB85D\uC740 \uD558\uACC4(Summer)\xB7\uB3D9\uACC4(Winter) \uACC4\uC808\uD559\uAE30 \uD504\uB85C\uADF8\uB7A8\uC73C\uB85C, \uC815\uADDC \uD559\uAE30 \uAD50\uD658\uD559\uC0DD(Regular semester exchange)\uACFC\uB294 \uBCC4\uB3C4\uB85C \uC6B4\uC601\uB429\uB2C8\uB2E4. \uD559\uBE44, \uC7A5\uD559\uAE08, \uB9C8\uAC10\uC77C \uB4F1 \uC138\uBD80 \uC870\uAC74\uC740 \uBCC0\uACBD\uB420 \uC218 \uC788\uC73C\uB2C8 \uC9C0\uC6D0 \uC804 \uAD6D\uC81C\uCC98 \uACF5\uC9C0\uC0AC\uD56D\uC744 \uD1B5\uD574 \uCD5C\uC885 \uD655\uC778\uD558\uC2DC\uAE30 \uBC14\uB78D\uB2C8\uB2E4."), lang !== 'ko' && React.createElement("p", null, React.createElement("strong", null, "Notice:"), " This list shows short-term Summer and Winter seasonal programs, separate from the regular semester exchange. Program fees, scholarships, and deadlines are subject to change; please confirm final details through the OIA notice board before applying.")) : React.createElement(React.Fragment, null, lang === 'ko' && React.createElement("p", null, React.createElement("strong", null, "\uC720\uC758\uC0AC\uD56D:"), " \uC5F0\uC138\uB300\uD559\uAD50 \uAD6D\uC81C\uCC98\uC640 \uAD50\uD658\uD559\uC0DD \uD611\uC815\uC744 \uB9FA\uC740 \uD574\uC678 \uB300\uD559 \uBAA9\uB85D\uC785\uB2C8\uB2E4. \uC77C\uBD80 \uB2E8\uACFC\uB300\uD559 \uB2E8\uB3C5 \uAD50\uD658 \uD504\uB85C\uADF8\uB7A8\uC744 \uC6B4\uC601\uD558\uB294 \uB300\uD559\uC740 \uAC80\uC0C9\uB418\uC9C0 \uC54A\uC744 \uC218 \uC788\uC73C\uBBC0\uB85C, \uD574\uB2F9 \uACBD\uC6B0\uB294 \uC18C\uC18D \uB2E8\uACFC\uB300\uD559\uC73C\uB85C \uBB38\uC758 \uBC14\uB78D\uB2C8\uB2E4. \uAD50\uD658\uB300\uD559\uC758 \uBAA8\uC9D1 \uC778\uC6D0, \uC9C0\uC6D0 \uC790\uACA9, \uC138\uBD80 \uC870\uAC74\uC740 \uB9E4 \uD559\uAE30 \uBCC0\uACBD\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uB610\uD55C, \uC5EC\uAE30\uC5D0 \uC548\uB0B4\uB41C \uC5B4\uD559 \uC131\uC801 \uBC0F GPA \uAE30\uC900\uC740 \uCD5C\uC18C \uC694\uAC74\uC774\uBA70, \uCD5C\uC885 \uC120\uBC1C \uC5EC\uBD80\uB294 \uC0C1\uB300\uAD50\uC758 \uC2EC\uC0AC\uB97C \uD1B5\uD574 \uACB0\uC815\uB429\uB2C8\uB2E4."), lang !== 'ko' && React.createElement("p", null, React.createElement("strong", null, "Notice:"), " This list shows OIA partner universities with student exchange agreements through Yonsei University's Office of International Affairs. Some colleges or departments that operate exchange programs exclusively may not appear in this list; in such cases, please contact your college or department for further information. Exchange conditions may change each semester. The language proficiency and GPA requirements listed here represent the minimum requirements; final admission decisions are made by the host institution."), usingMock && React.createElement("p", {
     style: {
       marginTop: 8,
       color: '#a06000'
@@ -3029,18 +3166,18 @@ function App({
     "aria-hidden": "true"
   }, React.createElement(IconLightbulb, null)), React.createElement("span", {
     className: "first-visit-text"
-  }, React.createElement("strong", null, "New here?"), " Set your ", React.createElement("strong", null, "Student Type, Language, and GPA"), " below to narrow the list quickly. Star \u2606 the schools you want to keep."), React.createElement("button", {
+  }, React.createElement("strong", null, t('New here?')), " ", t('Set your Student Type, Language, and GPA below to narrow the list quickly. Star ☆ the schools you want to keep.')), React.createElement("button", {
     className: "first-visit-close",
     onClick: dismissFirstVisitBanner,
-    "aria-label": "Dismiss tip"
+    "aria-label": t('Dismiss tip')
   }, "\xD7")), React.createElement("button", {
     className: "mobile-filter-trigger",
     onClick: () => setIsFilterDrawerOpen(true),
-    "aria-label": "Open filters"
+    "aria-label": t('Open filters')
   }, React.createElement("span", {
     className: "mobile-filter-trigger-icon",
     "aria-hidden": "true"
-  }, React.createElement(IconFilter, null)), "Filters", activeChips.length > 0 && React.createElement("span", {
+  }, React.createElement(IconFilter, null)), t('Filters'), activeChips.length > 0 && React.createElement("span", {
     className: "mobile-filter-trigger-count"
   }, activeChips.length)), React.createElement("div", {
     className: `filter-drawer-backdrop ${isFilterDrawerOpen ? 'is-open' : ''}`,
@@ -3052,48 +3189,48 @@ function App({
     className: "filter-drawer-header"
   }, React.createElement("span", {
     className: "filter-drawer-title"
-  }, "Filters"), React.createElement("button", {
+  }, t('Filters')), React.createElement("button", {
     className: "filter-drawer-close",
     onClick: () => setIsFilterDrawerOpen(false),
-    "aria-label": "Close filters"
+    "aria-label": t('Close filters')
   }, "\xD7")), React.createElement("div", {
     className: "filter-section"
   }, React.createElement("span", {
     className: "filter-label",
     id: "fl-student-type"
-  }, "Student Type"), React.createElement("div", {
+  }, t('Student Type')), React.createElement("div", {
     className: "filter-group",
     role: "group",
     "aria-labelledby": "fl-student-type"
-  }, ['Undergraduate', 'Graduate'].map(t => React.createElement("button", {
-    key: t,
-    className: `filter-btn ${filters.studentType === t ? 'active' : ''}`,
+  }, ['Undergraduate', 'Graduate'].map(st => React.createElement("button", {
+    key: st,
+    className: `filter-btn ${filters.studentType === st ? 'active' : ''}`,
     onClick: () => setFilters(p => ({
       ...p,
-      studentType: p.studentType === t ? '' : t
+      studentType: p.studentType === st ? '' : st
     }))
-  }, t)))), React.createElement("div", {
+  }, t.v(st))))), React.createElement("div", {
     className: "filter-section"
   }, React.createElement("span", {
     className: "filter-label",
     id: "fl-language-region"
-  }, "Language Region (Select One)"), React.createElement("div", {
+  }, t('Language Region (Select One)')), React.createElement("div", {
     className: "filter-group",
     role: "group",
     "aria-labelledby": "fl-language-region"
-  }, ['English', 'Non-English'].map(t => React.createElement("button", {
-    key: t,
-    className: `filter-btn ${filters.languageRegion === t ? 'active' : ''}`,
+  }, ['English', 'Non-English'].map(lr => React.createElement("button", {
+    key: lr,
+    className: `filter-btn ${filters.languageRegion === lr ? 'active' : ''}`,
     onClick: () => setFilters(p => ({
       ...p,
-      languageRegion: p.languageRegion === t ? '' : t
+      languageRegion: p.languageRegion === lr ? '' : lr
     }))
-  }, t)))), React.createElement("div", {
+  }, t.v(lr))))), React.createElement("div", {
     className: "filter-section"
   }, React.createElement("span", {
     className: "filter-label",
     id: "fl-term"
-  }, "Exchange Term & Length (select one)"), React.createElement("div", {
+  }, t('Exchange Term & Length (select one)')), React.createElement("div", {
     className: "filter-group",
     role: "group",
     "aria-labelledby": "fl-term"
@@ -3110,17 +3247,17 @@ function App({
       next[opt.key] = !p[opt.key];
       return next;
     })
-  }, opt.label)))), React.createElement("div", {
+  }, t.v(opt.label))))), React.createElement("div", {
     className: "filter-section"
   }, React.createElement("span", {
     className: "filter-label"
-  }, "Continent & Country"), React.createElement("div", {
+  }, t('Continent & Country')), React.createElement("div", {
     className: "input-group"
   }, React.createElement("div", {
     className: "input-field"
   }, React.createElement("label", {
     htmlFor: "f-continent"
-  }, "Continent"), React.createElement("select", {
+  }, t('Continent')), React.createElement("select", {
     id: "f-continent",
     value: filters.continent,
     onChange: e => setFilters(p => ({
@@ -3131,14 +3268,14 @@ function App({
     }))
   }, React.createElement("option", {
     value: ""
-  }, "All Continents"), continentOptions.map(c => React.createElement("option", {
+  }, t('All Continents')), continentOptions.map(c => React.createElement("option", {
     key: c,
     value: c
-  }, c)))), React.createElement("div", {
+  }, t.v(c))))), React.createElement("div", {
     className: "input-field"
   }, React.createElement("label", {
     htmlFor: "f-country"
-  }, "Country"), React.createElement("select", {
+  }, t('Country')), React.createElement("select", {
     id: "f-country",
     value: filters.country,
     onChange: e => setFilters(p => ({
@@ -3148,7 +3285,7 @@ function App({
     }))
   }, React.createElement("option", {
     value: ""
-  }, "All Countries"), filteredCountries.map(c => React.createElement("option", {
+  }, t('All Countries')), filteredCountries.map(c => React.createElement("option", {
     key: c,
     value: c
   }, c)))))), React.createElement("div", {
@@ -3156,7 +3293,7 @@ function App({
   }, React.createElement("label", {
     className: "filter-label",
     htmlFor: "f-university"
-  }, "Search University"), React.createElement("div", {
+  }, t('Search University')), React.createElement("div", {
     className: "input-field"
   }, React.createElement("select", {
     id: "f-university",
@@ -3167,7 +3304,7 @@ function App({
     }))
   }, React.createElement("option", {
     value: ""
-  }, "All Universities"), universityNameOptions.filter(Boolean).map(n => React.createElement("option", {
+  }, t('All Universities')), universityNameOptions.filter(Boolean).map(n => React.createElement("option", {
     key: n,
     value: n
   }, n)))), React.createElement("div", {
@@ -3177,8 +3314,8 @@ function App({
     }
   }, React.createElement("input", {
     type: "text",
-    placeholder: "Type university or country to search\u2026",
-    "aria-label": "Search university by name or country",
+    placeholder: t('Type university or country to search…'),
+    "aria-label": t('Search university by name or country'),
     autoComplete: "off",
     spellCheck: false,
     value: filters.universitySearch,
@@ -3190,20 +3327,22 @@ function App({
     className: "filter-section"
   }, React.createElement("span", {
     className: "filter-label"
-  }, "My Qualifications"), React.createElement("div", {
+  }, t('My Qualifications')), React.createElement("div", {
     className: "input-group"
   }, React.createElement("div", {
     className: "input-field"
   }, React.createElement("label", {
     htmlFor: "f-gpa"
-  }, "GPA (4.3 scale)"), React.createElement("input", {
+  }, t('GPA (4.3 scale)')), React.createElement("input", {
     id: "f-gpa",
     type: "number",
     step: "0.01",
     min: "0",
     max: "4.3",
     inputMode: "decimal",
-    placeholder: "e.g., 3.5",
+    placeholder: t('e.g., {x}', {
+      x: '3.5'
+    }),
     value: filters.gpa,
     onChange: e => setFilters(p => ({
       ...p,
@@ -3215,7 +3354,7 @@ function App({
   }, gpaWarning)), filters.languageRegion === 'English' && React.createElement("div", {
     className: "filter-group toefl-scale",
     role: "group",
-    "aria-label": "TOEFL score scale"
+    "aria-label": t('TOEFL score scale')
   }, React.createElement("button", {
     className: `filter-btn ${filters.toeflScale !== 'revised' ? 'active' : ''}`,
     "aria-pressed": filters.toeflScale !== 'revised',
@@ -3223,14 +3362,14 @@ function App({
       ...p,
       toeflScale: 'previous'
     }))
-  }, "Previous TOEFL (0\u2013120)"), React.createElement("button", {
+  }, t('Previous TOEFL (0–120)')), React.createElement("button", {
     className: `filter-btn ${filters.toeflScale === 'revised' ? 'active' : ''}`,
     "aria-pressed": filters.toeflScale === 'revised',
     onClick: () => setFilters(p => ({
       ...p,
       toeflScale: 'revised'
     }))
-  }, "Revised TOEFL (1.0\u20136.0)")), filters.languageRegion === 'English' && filters.toeflScale !== 'revised' && React.createElement("div", {
+  }, t('Revised TOEFL (1.0–6.0)'))), filters.languageRegion === 'English' && filters.toeflScale !== 'revised' && React.createElement("div", {
     className: "input-field"
   }, React.createElement("label", {
     htmlFor: "f-toefl"
@@ -3239,7 +3378,9 @@ function App({
     type: "number",
     min: "0",
     max: "120",
-    placeholder: "e.g., 90",
+    placeholder: t('e.g., {x}', {
+      x: '90'
+    }),
     inputMode: "numeric",
     value: filters.toefl,
     onChange: e => setFilters(p => ({
@@ -3256,14 +3397,18 @@ function App({
       className: `input-field ${s === 'overall' ? '' : 'input-field--band'}`
     }, React.createElement("label", {
       htmlFor: `f-${k}`
-    }, s === 'overall' ? 'Revised TOEFL overall' : `${REVISED_TOEFL_LABELS[s]} (optional)`), React.createElement("input", {
+    }, s === 'overall' ? t('Revised TOEFL overall') : t('{section} (optional)', {
+      section: t.v(REVISED_TOEFL_LABELS[s])
+    })), React.createElement("input", {
       id: `f-${k}`,
       type: "number",
       min: "1",
       max: "6",
       step: "0.5",
       inputMode: "decimal",
-      placeholder: "e.g., 4.5",
+      placeholder: t('e.g., {x}', {
+        x: '4.5'
+      }),
       value: filters[k],
       onChange: e => setFilters(p => ({
         ...p,
@@ -3272,12 +3417,12 @@ function App({
     }), warn && React.createElement("div", {
       className: "warning-text",
       role: "alert"
-    }, warn));
+    }, t.v(warn)));
   }), filters.languageRegion === 'Non-English' && React.createElement(React.Fragment, null, React.createElement("div", {
     className: "input-field"
   }, React.createElement("label", {
     htmlFor: "f-lang"
-  }, "Language"), React.createElement("select", {
+  }, t('Language')), React.createElement("select", {
     id: "f-lang",
     value: filters.nonEnglishLanguage,
     onChange: e => setFilters(p => ({
@@ -3287,14 +3432,16 @@ function App({
     }))
   }, React.createElement("option", {
     value: ""
-  }, "Select Language"), Object.keys(LANGUAGE_LEVEL_OPTIONS).map(l => React.createElement("option", {
+  }, t('Select Language')), Object.keys(LANGUAGE_LEVEL_OPTIONS).map(l => React.createElement("option", {
     key: l,
     value: l
-  }, l)))), filters.nonEnglishLanguage && React.createElement("div", {
+  }, t.v(l))))), filters.nonEnglishLanguage && React.createElement("div", {
     className: "input-field"
   }, React.createElement("label", {
     htmlFor: "f-lang-level"
-  }, filters.nonEnglishLanguage, " Level"), React.createElement("select", {
+  }, t('{language} Level', {
+    language: t.v(filters.nonEnglishLanguage)
+  })), React.createElement("select", {
     id: "f-lang-level",
     value: filters.nonEnglishLevel,
     onChange: e => setFilters(p => ({
@@ -3303,7 +3450,7 @@ function App({
     }))
   }, React.createElement("option", {
     value: ""
-  }, "Select Level"), LANGUAGE_LEVEL_OPTIONS[filters.nonEnglishLanguage].map(lv => React.createElement("option", {
+  }, t('Select Level')), LANGUAGE_LEVEL_OPTIONS[filters.nonEnglishLanguage].map(lv => React.createElement("option", {
     key: lv,
     value: lv
   }, lv))))))), React.createElement("div", {
@@ -3311,7 +3458,7 @@ function App({
   }, React.createElement("span", {
     className: "filter-label",
     id: "fl-major"
-  }, "Field of Study"), React.createElement("div", {
+  }, t('Field of Study')), React.createElement("div", {
     className: "checkbox-list",
     role: "group",
     "aria-labelledby": "fl-major"
@@ -3325,17 +3472,19 @@ function App({
       ...p,
       majorRestriction: e.target.checked ? [...p.majorRestriction.filter(v => v !== o.value), o.value] : p.majorRestriction.filter(v => v !== o.value)
     }))
-  }), React.createElement("span", null, o.label)))), React.createElement("div", {
+  }), React.createElement("span", null, t.v(o.label))))), React.createElement("div", {
     className: "input-field",
     style: {
       marginTop: 10
     }
   }, React.createElement("label", {
     htmlFor: "f-area"
-  }, "Field keyword"), React.createElement("input", {
+  }, t('Field keyword')), React.createElement("input", {
     id: "f-area",
     type: "text",
-    placeholder: "e.g., math, business, law",
+    placeholder: t('e.g., {x}', {
+      x: lang === 'ko' ? '수학, 경영, law' : 'math, business, law'
+    }),
     autoComplete: "off",
     spellCheck: false,
     value: filters.areaKeyword,
@@ -3357,7 +3506,7 @@ function App({
       uicOnly: e.target.checked,
       uicExclude: false
     }))
-  }), React.createElement("span", null, "UIC Exclusive Programs Only")), React.createElement("label", {
+  }), React.createElement("span", null, t('UIC Exclusive Programs Only'))), React.createElement("label", {
     className: "checkbox-row"
   }, React.createElement("input", {
     type: "checkbox",
@@ -3367,7 +3516,7 @@ function App({
       uicExclude: e.target.checked,
       uicOnly: false
     }))
-  }), React.createElement("span", null, "Exclude UIC Exclusive Programs")), React.createElement("label", {
+  }), React.createElement("span", null, t('Exclude UIC Exclusive Programs'))), React.createElement("label", {
     className: "checkbox-row"
   }, React.createElement("input", {
     type: "checkbox",
@@ -3376,7 +3525,7 @@ function App({
       ...p,
       scholarshipOnly: e.target.checked
     }))
-  }), React.createElement("span", null, "Scholarship Available Only")), React.createElement("label", {
+  }), React.createElement("span", null, t('Scholarship Available Only'))), React.createElement("label", {
     className: "checkbox-row"
   }, React.createElement("input", {
     type: "checkbox",
@@ -3389,7 +3538,7 @@ function App({
     style: {
       color: '#e83e8c'
     }
-  }, "Updated Universities Only")))), React.createElement("div", {
+  }, t('Updated Universities Only'))))), React.createElement("div", {
     style: {
       display: 'flex',
       justifyContent: 'center',
@@ -3400,93 +3549,115 @@ function App({
   }, React.createElement("button", {
     className: "btn btn-secondary",
     onClick: clearAllFilters
-  }, "Clear All Filters"), React.createElement("button", {
+  }, t('Clear All Filters')), React.createElement("button", {
     className: `btn ${showFavoritesOnly ? 'btn-primary' : 'btn-secondary'}`,
     onClick: () => setShowFavoritesOnly(v => !v)
-  }, showFavoritesOnly ? '★ Showing Favorites' : '☆ Show Favorites Only', " (", favorites.length, ")"), React.createElement("button", {
+  }, showFavoritesOnly ? `★ ${t('Showing Favorites')}` : `☆ ${t('Show Favorites Only')}`, " (", favorites.length, ")"), React.createElement("button", {
     className: `btn ${hideNotRecruiting ? 'btn-primary' : 'btn-secondary'}`,
     onClick: () => setHideNotRecruiting(v => !v)
-  }, hideNotRecruiting ? 'Showing Recruiting Only' : 'Hide Not Recruiting'), favorites.length > 0 && React.createElement("button", {
+  }, hideNotRecruiting ? t('Showing Recruiting Only') : t('Hide Not Recruiting')), favorites.length > 0 && React.createElement("button", {
     className: "btn btn-secondary btn-danger-text",
     onClick: clearAllFavorites
-  }, "Clear All Favorites"), React.createElement("button", {
+  }, t('Clear All Favorites')), React.createElement("button", {
     className: "btn btn-secondary",
     onClick: () => setShowUpdateHistory(true)
   }, React.createElement("span", {
     className: "btn-icon",
     "aria-hidden": "true"
-  }, React.createElement(IconClipboard, null)), "Update History"))), activeChips.length > 0 && React.createElement("div", {
+  }, React.createElement(IconClipboard, null)), t('Update History')))), activeChips.length > 0 && React.createElement("div", {
     className: "active-chips",
     role: "region",
-    "aria-label": "Active filters"
+    "aria-label": t('Active filters')
   }, React.createElement("span", {
     className: "active-chips-label"
-  }, "Active filters"), activeChips.map(chip => React.createElement("button", {
+  }, t('Active filters')), activeChips.map(chip => React.createElement("button", {
     key: chip.key,
     className: "active-chip",
     onClick: () => removeChip(chip.reset),
-    "aria-label": `Remove ${chip.label} filter`
+    "aria-label": t('Remove {label} filter', {
+      label: chip.label
+    })
   }, React.createElement("span", null, chip.label), React.createElement("span", {
     className: "active-chip-x",
     "aria-hidden": "true"
   }, "\xD7"))), React.createElement("button", {
     className: "active-chip-clear",
     onClick: clearAllFilters
-  }, "Clear all")), React.createElement("div", {
+  }, t('Clear all'))), React.createElement("div", {
     className: "action-bar"
   }, React.createElement("div", {
     className: "result-count",
     "aria-live": "polite"
-  }, "Found ", React.createElement("strong", null, sortedUniversities.length), " universities", filters.areaKeyword && filters.areaKeyword.trim() && React.createElement("p", {
+  }, lang === 'ko' ? React.createElement(React.Fragment, null, React.createElement("strong", null, sortedUniversities.length), "\uAC1C \uB300\uD559") : React.createElement(React.Fragment, null, "Found ", React.createElement("strong", null, sortedUniversities.length), " universities"), keywordActive && React.createElement("div", {
+    className: "keyword-help"
+  }, keywordInfo.translated && React.createElement("p", {
     className: "keyword-caveat"
-  }, "Keyword search only checks the text we have; confirm with the host university.")), React.createElement("div", {
+  }, t('Searching for: {terms}', {
+    terms: keywordInfo.needles.join(', ')
+  })), !keywordInfo.needles.length && React.createElement("p", {
+    className: "keyword-caveat"
+  }, t('No English field name found for this word. Try an English term (e.g., law, business).')), React.createElement("p", {
+    className: "keyword-caveat"
+  }, t('Schools listing the field come first. "Mentioned in restrictions" means the field may be closed or limited; open the school to check.')), openUnlistedCount > 0 && React.createElement("button", {
+    type: "button",
+    className: "keyword-more",
+    "aria-pressed": showOpenUnlisted,
+    onClick: () => setShowOpenUnlisted(v => !v)
+  }, showOpenUnlisted ? t('Hide the {n} schools open to all majors that do not list this field', {
+    n: openUnlistedCount
+  }) : t('Also show {n} schools open to all majors that do not list this field', {
+    n: openUnlistedCount
+  })), React.createElement("p", {
+    className: "keyword-caveat"
+  }, t('Keyword search only checks the text we have; confirm with the host university.')))), React.createElement("div", {
     className: "action-buttons"
   }, React.createElement("select", {
     className: "sort-select",
-    "aria-label": "Sort universities",
+    "aria-label": t('Sort universities'),
     value: sortBy,
     onChange: e => setSortBy(e.target.value)
   }, React.createElement("option", {
     value: "quota-desc"
-  }, "Quota (High to Low)"), React.createElement("option", {
+  }, t('Quota (High to Low)')), React.createElement("option", {
     value: "quota-asc"
-  }, "Quota (Low to High)"), React.createElement("option", {
+  }, t('Quota (Low to High)')), React.createElement("option", {
     value: "name-asc"
-  }, "University Name (A-Z)"), React.createElement("option", {
+  }, t('University Name (A-Z)')), React.createElement("option", {
     value: "name-desc"
-  }, "University Name (Z-A)"), React.createElement("option", {
+  }, t('University Name (Z-A)')), React.createElement("option", {
     value: "toefl-asc"
-  }, "TOEFL (Low to High)"), React.createElement("option", {
+  }, t('TOEFL (Low to High)')), React.createElement("option", {
     value: "toefl-desc"
-  }, "TOEFL (High to Low)"), React.createElement("option", {
+  }, t('TOEFL (High to Low)')), React.createElement("option", {
     value: "gpa-asc"
-  }, "GPA (Low to High)"), React.createElement("option", {
+  }, t('GPA (Low to High)')), React.createElement("option", {
     value: "gpa-desc"
-  }, "GPA (High to Low)")), React.createElement("button", {
+  }, t('GPA (High to Low)'))), React.createElement("button", {
     type: "button",
     className: "btn btn-secondary",
     onClick: exportToPDF,
     disabled: sortedUniversities.length === 0 || exporting !== null
-  }, exporting === 'pdf' ? 'Preparing…' : 'Download PDF'), React.createElement("button", {
+  }, exporting === 'pdf' ? t('Preparing…') : t('Download PDF')), React.createElement("button", {
     type: "button",
     className: "btn btn-secondary",
     onClick: exportToExcel,
     disabled: sortedUniversities.length === 0 || exporting !== null
-  }, exporting === 'excel' ? 'Preparing…' : 'Download Excel'))), sortedUniversities.length === 0 ? React.createElement("div", {
+  }, exporting === 'excel' ? t('Preparing…') : t('Download Excel')))), sortedUniversities.length === 0 ? React.createElement("div", {
     className: "empty-state"
   }, React.createElement("div", {
     className: "empty-state-icon",
     "aria-hidden": "true"
   }, React.createElement(IconSearch, null)), React.createElement("div", {
     className: "empty-state-text"
-  }, "No universities match your criteria. Try adjusting your filters.")) : React.createElement("div", {
+  }, t('No universities match your criteria. Try adjusting your filters.'))) : React.createElement("div", {
     className: "university-grid"
   }, sortedUniversities.map(u => React.createElement(UniversityCard, {
     key: favKey(u),
     u: u,
     isFavorited: favorites.includes(favKey(u)),
     onToggleFavorite: () => toggleFavorite(favKey(u)),
-    onOpenDetail: () => setSelectedUniversity(u)
+    onOpenDetail: () => setSelectedUniversity(u),
+    keywordMatch: keywordActive ? RequirementsLib.areaKeywordMatch(u, filters.areaKeyword) : ''
   })))), IS_SEASONAL && React.createElement(SeasonalMain, {
     programs: programs,
     search: programSearch,
@@ -3534,7 +3705,7 @@ function App({
   })), React.createElement("button", {
     className: `scroll-to-top ${showScrollTop ? 'visible' : ''}`,
     onClick: scrollToTop,
-    "aria-label": "Scroll to top"
+    "aria-label": t('Scroll to top')
   }, "\u2191"), React.createElement("footer", {
     className: "site-footer"
   }, React.createElement("p", null, React.createElement("span", {
@@ -3569,6 +3740,7 @@ function LabelTag({
   label,
   size
 }) {
+  const t = useT();
   const s = UF.labelStyle(label);
   return React.createElement("span", {
     className: `label-tag ${size === 'large' ? 'large' : ''}`,
@@ -3577,14 +3749,35 @@ function LabelTag({
       color: s.color,
       border: s.border
     }
-  }, label);
+  }, t.v(label));
 }
+const KEYWORD_TAGS = {
+  available: {
+    cls: 'is-available',
+    text: 'Listed as available'
+  },
+  mentioned: {
+    cls: 'is-mentioned',
+    text: 'Mentioned in admission notes'
+  },
+  'open-unlisted': {
+    cls: 'is-mentioned',
+    text: 'Open to all majors; field not listed'
+  },
+  restricted: {
+    cls: 'is-restricted',
+    text: 'Mentioned in restrictions; check details'
+  }
+};
 function UniversityCard({
   u,
   isFavorited,
   onToggleFavorite,
-  onOpenDetail
+  onOpenDetail,
+  keywordMatch
 }) {
+  const t = useT();
+  const kwTag = KEYWORD_TAGS[keywordMatch];
   const isEnglish = u.language1 === 'English';
   return React.createElement("div", {
     className: `university-card ${isFavorited ? 'favorited' : ''} ${TermLib.isClosed(u, SEMESTER.code) ? 'is-norecruit' : ''}`
@@ -3602,9 +3795,13 @@ function UniversityCard({
   }, React.createElement("button", {
     className: `icon-btn ${isFavorited ? 'active' : ''}`,
     onClick: onToggleFavorite,
-    "aria-label": isFavorited ? `Remove ${u.name} from favorites` : `Add ${u.name} to favorites`,
+    "aria-label": isFavorited ? t('Remove {name} from favorites', {
+      name: u.name
+    }) : t('Add {name} to favorites', {
+      name: u.name
+    }),
     "aria-pressed": isFavorited,
-    title: "Favorite"
+    title: t('Favorite')
   }, isFavorited ? '★' : '☆'))), React.createElement("div", {
     className: "card-meta"
   }, React.createElement("div", {
@@ -3622,45 +3819,53 @@ function UniversityCard({
     if (s.kind === 'quota') return React.createElement(React.Fragment, null, u.quota, " ", u.quotaUnit ? `(${u.quotaUnit})` : '');
     return React.createElement("span", {
       className: s.kind === 'pending' ? 'yz-pending-badge' : 'yz-norecruit-badge'
-    }, s.label);
+    }, t.v(s.label));
   })()), React.createElement("div", {
     className: "meta-item"
   }, React.createElement("span", {
     className: "meta-icon",
     "aria-hidden": "true"
-  }, React.createElement(IconMessage, null)), [u.language1, u.language2].filter(Boolean).join(', ') || '—')), React.createElement("div", {
+  }, React.createElement(IconMessage, null)), [u.language1, u.language2].filter(Boolean).map(l => t.v(l)).join(', ') || '—')), React.createElement("div", {
     className: "card-specs"
   }, React.createElement("div", {
     className: "spec-item"
   }, React.createElement("div", {
     className: "spec-label"
-  }, isEnglish ? 'TOEFL iBT' : 'Language Requirement'), React.createElement("div", {
+  }, isEnglish ? 'TOEFL iBT' : t('Language Requirement')), React.createElement("div", {
     className: "spec-value",
     style: {
       fontSize: isEnglish ? 14 : 12
     }
-  }, isEnglish ? u.toefl ?? 'Not specified' : u.lang2Level || u.language2 || 'Not specified')), React.createElement("div", {
+  }, isEnglish ? u.toefl ?? t('Not specified') : u.lang2Level || t.v(u.language2) || t('Not specified'))), React.createElement("div", {
     className: "spec-item"
   }, React.createElement("div", {
     className: "spec-label"
-  }, "GPA Required (4.3)"), React.createElement("div", {
+  }, t('GPA Required (4.3)')), React.createElement("div", {
     className: "spec-value"
-  }, u.gpaRequired ?? 'Not specified')), React.createElement("div", {
+  }, u.gpaRequired ?? t('Not specified'))), React.createElement("div", {
     className: "spec-item"
   }, React.createElement("div", {
     className: "spec-label"
-  }, "Semester Options"), React.createElement("div", {
+  }, t('Semester Options')), React.createElement("div", {
     className: "spec-value",
     style: {
       fontSize: 11
     }
-  }, [u.fallOneSemester ? 'Fall 1-sem' : null, u.fallCalendarYear ? 'Fall 1-yr' : null, u.springOneSemester ? 'Spring 1-sem' : null, u.springCalendarYear ? 'Spring 1-yr' : null].filter(Boolean).join(', ') || 'N/A')), React.createElement("div", {
+  }, [u.fallOneSemester ? t('Fall 1-sem') : null, u.fallCalendarYear ? t('Fall 1-yr') : null, u.springOneSemester ? t('Spring 1-sem') : null, u.springCalendarYear ? t('Spring 1-yr') : null].filter(Boolean).join(', ') || t('N/A'))), React.createElement("div", {
     className: "spec-item"
   }, React.createElement("div", {
     className: "spec-label"
-  }, "Academic System"), React.createElement("div", {
+  }, t('Academic System')), React.createElement("div", {
     className: "spec-value"
-  }, u.academicSystem || 'N/A'))), React.createElement("div", {
+  }, t.v(u.academicSystem) || t('N/A'))), React.createElement("div", {
+    className: "spec-item spec-item-wide"
+  }, React.createElement("div", {
+    className: "spec-label"
+  }, t('Majors')), React.createElement("div", {
+    className: "spec-value"
+  }, t.v(RequirementsLib.majorLabel(u.majorRestriction)), kwTag && React.createElement("span", {
+    className: `kw-tag ${kwTag.cls}`
+  }, t.v(kwTag.text))))), React.createElement("div", {
     style: {
       marginTop: 15,
       display: 'flex',
@@ -3674,7 +3879,7 @@ function UniversityCard({
       padding: '8px 12px'
     },
     onClick: onOpenDetail
-  }, "View Details"), u.website && React.createElement("a", {
+  }, t('View Details')), u.website && React.createElement("a", {
     href: safeHttpUrl(u.website),
     target: "_blank",
     rel: "noopener noreferrer",
@@ -3684,7 +3889,7 @@ function UniversityCard({
       fontSize: 13,
       padding: '8px 12px'
     }
-  }, "Website")));
+  }, t('Website'))));
 }
 function SeasonalMain({
   programs,
@@ -3694,6 +3899,7 @@ function SeasonalMain({
   seasonalConfig,
   onOpenUpdateHistory
 }) {
+  const t = useT();
   const [typeFilter, setTypeFilter] = useState('');
   const filtered = useMemo(() => {
     const q = searchNorm(search.trim());
@@ -3712,11 +3918,11 @@ function SeasonalMain({
       "aria-hidden": "true"
     }, React.createElement(IconCalendar, null)), React.createElement("div", {
       className: "empty-state-text"
-    }, React.createElement("strong", null, seasonalConfig.season_label || 'Seasonal Programs'), React.createElement("div", {
+    }, React.createElement("strong", null, seasonalConfig.season_label || t('Seasonal Programs')), React.createElement("div", {
       style: {
         marginTop: 8
       }
-    }, "The seasonal program list is being prepared. Please check back soon.")));
+    }, t('The seasonal program list is being prepared. Please check back soon.'))));
   }
   return React.createElement(React.Fragment, null, React.createElement("div", {
     className: "filter-panel",
@@ -3728,7 +3934,7 @@ function SeasonalMain({
   }, React.createElement("label", {
     className: "filter-label",
     htmlFor: "f-seasonal-search"
-  }, "Search University or Program"), React.createElement("div", {
+  }, t('Search University or Program')), React.createElement("div", {
     className: "input-field",
     style: {
       marginTop: 8
@@ -3736,8 +3942,8 @@ function SeasonalMain({
   }, React.createElement("input", {
     id: "f-seasonal-search",
     type: "text",
-    placeholder: "Type university or program name\u2026",
-    "aria-label": "Search seasonal programs by university or program name",
+    placeholder: t('Type university or program name…'),
+    "aria-label": t('Search seasonal programs by university or program name'),
     autoComplete: "off",
     spellCheck: false,
     value: search,
@@ -3747,30 +3953,30 @@ function SeasonalMain({
   }, React.createElement("span", {
     className: "filter-label",
     id: "fl-seasonal-type"
-  }, "Program Type"), React.createElement("div", {
+  }, t('Program Type')), React.createElement("div", {
     className: "filter-group",
     role: "group",
     "aria-labelledby": "fl-seasonal-type"
-  }, ['ESP', 'VSP'].map(t => React.createElement("button", {
-    key: t,
-    className: `filter-btn ${typeFilter === t ? 'active' : ''}`,
-    onClick: () => setTypeFilter(prev => prev === t ? '' : t)
-  }, t))))), React.createElement("div", {
+  }, ['ESP', 'VSP'].map(pt => React.createElement("button", {
+    key: pt,
+    className: `filter-btn ${typeFilter === pt ? 'active' : ''}`,
+    onClick: () => setTypeFilter(prev => prev === pt ? '' : pt)
+  }, pt))))), React.createElement("div", {
     className: "action-bar"
   }, React.createElement("div", {
     className: "result-count",
     "aria-live": "polite"
-  }, "Found ", React.createElement("strong", null, filtered.length), " programs"), programs.some(p => p.updates && p.updates.length > 0) && React.createElement("button", {
+  }, t.lang === 'ko' ? React.createElement(React.Fragment, null, React.createElement("strong", null, filtered.length), "\uAC1C \uD504\uB85C\uADF8\uB7A8") : React.createElement(React.Fragment, null, "Found ", React.createElement("strong", null, filtered.length), " programs")), programs.some(p => p.updates && p.updates.length > 0) && React.createElement("button", {
     className: "btn btn-secondary",
     onClick: () => onOpenUpdateHistory()
-  }, "Update History")), filtered.length === 0 ? React.createElement("div", {
+  }, t('Update History'))), filtered.length === 0 ? React.createElement("div", {
     className: "empty-state"
   }, React.createElement("div", {
     className: "empty-state-icon",
     "aria-hidden": "true"
   }, React.createElement(IconSearch, null)), React.createElement("div", {
     className: "empty-state-text"
-  }, "No programs match your search. Try a different keyword.")) : React.createElement("div", {
+  }, t('No programs match your search. Try a different keyword.'))) : React.createElement("div", {
     className: "university-grid"
   }, filtered.map(p => React.createElement(SeasonalCard, {
     key: p.slug,
@@ -3778,10 +3984,21 @@ function SeasonalMain({
     onOpenDetail: () => onOpenDetail(p)
   }))));
 }
+function quotaText(p, t) {
+  if (!p.quota) return t('TBA');
+  if (p.quota_unit === 'person') return t('{n} person', {
+    n: p.quota
+  });
+  if (p.quota_unit === 'slot') return t('{n} slot', {
+    n: p.quota
+  });
+  return `${p.quota} ${p.quota_unit || ''}`.trim();
+}
 function SeasonalCard({
   p,
   onOpenDetail
 }) {
+  const t = useT();
   const typeLabel = SeasonalLib.programTypeLabel(p.program_type);
   return React.createElement("div", {
     className: "university-card"
@@ -3798,7 +4015,7 @@ function SeasonalCard({
     }
   }, React.createElement("span", null, p.university_name), React.createElement("span", {
     className: `seasonal-badge seasonal-badge--${p.program_type === 'VSP' ? 'vsp' : 'esp'}`,
-    title: typeLabel.full
+    title: t.v(typeLabel.full)
   }, typeLabel.short)), React.createElement("div", {
     style: {
       fontSize: 13,
@@ -3827,7 +4044,7 @@ function SeasonalCard({
         display: 'inline-block'
       };
     }(UF.labelStyle(l))
-  }, l))))), React.createElement("div", {
+  }, t.v(l)))))), React.createElement("div", {
     className: "card-meta"
   }, React.createElement("div", {
     className: "meta-item"
@@ -3845,18 +4062,18 @@ function SeasonalCard({
     className: "spec-item"
   }, React.createElement("div", {
     className: "spec-label"
-  }, "Application Deadline"), React.createElement("div", {
+  }, t('Application Deadline')), React.createElement("div", {
     className: "spec-value",
     style: {
       fontSize: 13
     }
-  }, p.application_deadline || 'TBA')), React.createElement("div", {
+  }, t.v(p.application_deadline) || t('TBA'))), React.createElement("div", {
     className: "spec-item"
   }, React.createElement("div", {
     className: "spec-label"
-  }, "Quota"), React.createElement("div", {
+  }, t('Quota')), React.createElement("div", {
     className: "spec-value"
-  }, p.quota ? `${p.quota} ${p.quota_unit || ''}`.trim() : 'TBA'))), React.createElement("div", {
+  }, quotaText(p, t)))), React.createElement("div", {
     style: {
       marginTop: 15,
       display: 'flex',
@@ -3870,7 +4087,7 @@ function SeasonalCard({
       padding: '8px 12px'
     },
     onClick: onOpenDetail
-  }, "View Details"), p.website && React.createElement("a", {
+  }, t('View Details')), p.website && React.createElement("a", {
     href: safeHttpUrl(p.website),
     target: "_blank",
     rel: "noopener noreferrer",
@@ -3880,7 +4097,7 @@ function SeasonalCard({
       fontSize: 13,
       padding: '8px 12px'
     }
-  }, "Website")));
+  }, t('Website'))));
 }
 const IconBookOpen = () => React.createElement("svg", {
   viewBox: "0 0 24 24"
@@ -4209,6 +4426,7 @@ function DetailModal({
   modalIdx,
   modalTotal
 }) {
+  const t = useT();
   const [tab, setTab] = useState('eligibility');
   const modalRef = useModalFocus();
   const cover = u.content && u.content.cover_image_url;
@@ -4217,13 +4435,13 @@ function DetailModal({
   const recruiting = TermLib.isRecruiting(u, SEMESTER.code);
   const slotsText = slotsDisplay(u, `Not offered for ${SEMESTER.full}`).label;
   const termRows = [{
-    season: 'Fall',
-    parts: [u.fallOneSemester && '1 sem', u.fallCalendarYear && '1 yr'].filter(Boolean)
+    season: t('Fall'),
+    parts: [u.fallOneSemester && t('1 sem'), u.fallCalendarYear && t('1 yr')].filter(Boolean)
   }, {
-    season: 'Spring',
-    parts: [u.springOneSemester && '1 sem', u.springCalendarYear && '1 yr'].filter(Boolean)
+    season: t('Spring'),
+    parts: [u.springOneSemester && t('1 sem'), u.springCalendarYear && t('1 yr')].filter(Boolean)
   }];
-  const TABS = [['eligibility', 'Eligibility'], ['about', 'About'], ['media', 'Media'], ['apply', 'Apply']];
+  const TABS = [['eligibility', t('Eligibility')], ['about', t('About')], ['media', t('Media')], ['apply', t('Apply')]];
   return React.createElement("div", {
     className: "modal-overlay",
     onClick: onClose
@@ -4247,19 +4465,19 @@ function DetailModal({
   }), cameFromUpdateHistory && React.createElement("button", {
     className: "modal-close-btn",
     onClick: onBack,
-    "aria-label": "Back to Update History",
+    "aria-label": t('Back to Update History'),
     style: {
       right: 50
     }
   }, "\u2190"), React.createElement("button", {
     className: "modal-close-btn",
     onClick: onClose,
-    "aria-label": "Close"
+    "aria-label": t('Close')
   }, "\xD7"), React.createElement("div", {
     className: "yz-cover-inner"
   }, React.createElement("p", {
     className: "yz-cover-eyebrow"
-  }, u.continent, " \xB7 ", u.country), React.createElement("h2", {
+  }, t.v(u.continent), " \xB7 ", u.country), React.createElement("h2", {
     className: "yz-cover-title"
   }, u.name)), credit && React.createElement("div", {
     className: "yz-cover-credit"
@@ -4267,13 +4485,13 @@ function DetailModal({
     className: "yz-meta"
   }, React.createElement("div", {
     className: "yz-meta-stat"
-  }, React.createElement("dt", null, "Slots"), React.createElement("dd", null, slotsText, u.termNote && React.createElement("span", {
+  }, React.createElement("dt", null, t('Slots')), React.createElement("dd", null, t.v(slotsText), u.termNote && React.createElement("span", {
     className: "yz-term-note"
   }, u.termNote))), React.createElement("div", {
     className: "yz-meta-stat"
-  }, React.createElement("dt", null, "Language"), React.createElement("dd", null, [u.language1, u.language2].filter(Boolean).join(' · ') || '—')), React.createElement("div", {
+  }, React.createElement("dt", null, t('Language')), React.createElement("dd", null, [u.language1, u.language2].filter(Boolean).map(l => t.v(l)).join(' · ') || '—')), React.createElement("div", {
     className: "yz-meta-terms"
-  }, React.createElement("dt", null, "Exchange terms"), React.createElement("dd", null, termRows.map(r => React.createElement("span", {
+  }, React.createElement("dt", null, t('Exchange terms')), React.createElement("dd", null, termRows.map(r => React.createElement("span", {
     key: r.season,
     className: "yz-term-row"
   }, React.createElement("span", {
@@ -4282,9 +4500,9 @@ function DetailModal({
     className: "yz-term-dur"
   }, r.parts.join(' · ')) : React.createElement("span", {
     className: "yz-term-dur is-none"
-  }, "Not offered"))))), React.createElement("div", {
+  }, t('Not offered')))))), React.createElement("div", {
     className: "yz-meta-sub"
-  }, React.createElement("dt", null, "System"), React.createElement("dd", null, u.academicSystem || 'N/A'))), React.createElement("div", {
+  }, React.createElement("dt", null, t('System')), React.createElement("dd", null, t.v(u.academicSystem) || t('N/A')))), React.createElement("div", {
     className: "yz-nav"
   }, TABS.map(([key, label]) => React.createElement("button", {
     key: key,
@@ -4312,26 +4530,27 @@ function DetailModal({
     className: "btn btn-secondary",
     onClick: onPrev,
     disabled: !hasPrev,
-    "aria-label": "Previous university (\u2190 key)"
-  }, "\u2190 Prev"), React.createElement("span", {
+    "aria-label": t('Previous university (← key)')
+  }, "\u2190 ", t('Prev')), React.createElement("span", {
     className: "modal-nav-counter"
   }, modalIdx >= 0 ? `${modalIdx + 1} / ${modalTotal}` : ''), React.createElement("button", {
     type: "button",
     className: "btn btn-secondary",
     onClick: onNext,
     disabled: !hasNext,
-    "aria-label": "Next university (\u2192 key)"
-  }, "Next \u2192")), u.website && React.createElement("a", {
+    "aria-label": t('Next university (→ key)')
+  }, t('Next'), " \u2192")), u.website && React.createElement("a", {
     href: safeHttpUrl(u.website),
     target: "_blank",
     rel: "noopener noreferrer",
     className: "btn btn-primary"
-  }, "Visit Website"))));
+  }, t('Visit Website')))));
 }
 function SeasonalDetailModal({
   p,
   onClose
 }) {
+  const t = useT();
   const modalRef = useModalFocus();
   const typeLabel = SeasonalLib.programTypeLabel(p.program_type);
   const cover = p.cover_image_url;
@@ -4362,12 +4581,12 @@ function SeasonalDetailModal({
   }), React.createElement("button", {
     className: "modal-close-btn",
     onClick: onClose,
-    "aria-label": "Close"
+    "aria-label": t('Close')
   }, "\xD7"), React.createElement("div", {
     className: "yz-cover-inner"
   }, React.createElement("p", {
     className: "yz-cover-eyebrow"
-  }, p.continent, " \xB7 ", p.country, " \xB7 ", typeLabel.short), React.createElement("h2", {
+  }, t.v(p.continent), " \xB7 ", p.country, " \xB7 ", typeLabel.short), React.createElement("h2", {
     className: "yz-cover-title"
   }, p.university_name)), p.cover_image_credit && React.createElement("div", {
     className: "yz-cover-credit"
@@ -4375,17 +4594,17 @@ function SeasonalDetailModal({
     className: "yz-meta"
   }, React.createElement("div", {
     className: "yz-meta-stat"
-  }, React.createElement("dt", null, "Program"), React.createElement("dd", {
+  }, React.createElement("dt", null, t('Program')), React.createElement("dd", {
     style: {
       fontSize: 15
     }
   }, p.program_name)), React.createElement("div", {
     className: "yz-meta-stat"
-  }, React.createElement("dt", null, "Quota"), React.createElement("dd", null, p.quota ? `${p.quota} ${p.quota_unit || ''}`.trim() : 'TBA')), React.createElement("div", {
+  }, React.createElement("dt", null, t('Quota')), React.createElement("dd", null, quotaText(p, t))), React.createElement("div", {
     className: "yz-meta-sub"
-  }, React.createElement("dt", null, "Program Dates"), React.createElement("dd", null, p.program_dates || 'TBA')), React.createElement("div", {
+  }, React.createElement("dt", null, t('Program Dates')), React.createElement("dd", null, t.v(p.program_dates) || t('TBA'))), React.createElement("div", {
     className: "yz-meta-sub"
-  }, React.createElement("dt", null, "Application Deadline"), React.createElement("dd", null, p.application_deadline || 'TBA'))), React.createElement("div", {
+  }, React.createElement("dt", null, t('Application Deadline')), React.createElement("dd", null, t.v(p.application_deadline) || t('TBA')))), React.createElement("div", {
     className: "yz-body modal-body"
   }, p.notes && React.createElement("div", {
     className: "yz-sect"
@@ -4393,9 +4612,9 @@ function SeasonalDetailModal({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Notice"), React.createElement("h3", {
+  }, t('Notice')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "From OIA")), React.createElement("div", {
+  }, t('From OIA'))), React.createElement("div", {
     className: "yz-prose",
     style: {
       whiteSpace: 'pre-line'
@@ -4406,24 +4625,24 @@ function SeasonalDetailModal({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Cost"), React.createElement("h3", {
+  }, t('Cost')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Fees & scholarship")), React.createElement("div", {
+  }, t('Fees & scholarship'))), React.createElement("div", {
     className: "yz-req-grid"
   }, React.createElement("div", {
     className: "yz-req"
   }, React.createElement("p", {
     className: "yz-req-label"
-  }, "Program fees", p.currency ? ` (${p.currency})` : ''), React.createElement("p", {
+  }, t('Program fees'), p.currency ? ` (${p.currency})` : ''), React.createElement("p", {
     className: "yz-req-value muted",
     style: {
       whiteSpace: 'pre-line'
     }
-  }, p.program_fees || 'Not specified')), React.createElement("div", {
+  }, p.program_fees || t('Not specified'))), React.createElement("div", {
     className: "yz-req"
   }, React.createElement("p", {
     className: "yz-req-label"
-  }, "Scholarship"), scholarship.length > 0 ? scholarship.map((line, i) => React.createElement("p", {
+  }, t('Scholarship')), scholarship.length > 0 ? scholarship.map((line, i) => React.createElement("p", {
     key: i,
     className: "yz-req-value muted",
     style: {
@@ -4431,29 +4650,29 @@ function SeasonalDetailModal({
     }
   }, line)) : React.createElement("p", {
     className: "yz-req-value muted"
-  }, "Not specified")))), React.createElement("div", {
+  }, t('Not specified'))))), React.createElement("div", {
     className: "yz-sect"
   }, React.createElement("div", {
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Requirements"), React.createElement("h3", {
+  }, t('Requirements')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Eligibility")), React.createElement("div", {
+  }, t('Eligibility'))), React.createElement("div", {
     className: "yz-req-grid"
   }, React.createElement("div", {
     className: "yz-req"
   }, React.createElement("p", {
     className: "yz-req-label"
-  }, "GPA Required"), React.createElement("p", {
+  }, t('GPA Required')), React.createElement("p", {
     className: "yz-req-value"
-  }, p.gpa_required || 'Not specified')), React.createElement("div", {
+  }, p.gpa_required || t('Not specified'))), React.createElement("div", {
     className: "yz-req"
   }, React.createElement("p", {
     className: "yz-req-label"
   }, "TOEFL iBT"), React.createElement("p", {
     className: "yz-req-value"
-  }, p.toefl_total ?? 'Not specified'), p.toefl_subscores && React.createElement("p", {
+  }, p.toefl_total ?? t('Not specified')), p.toefl_subscores && React.createElement("p", {
     className: "yz-req-note",
     style: {
       whiteSpace: 'pre-line'
@@ -4465,14 +4684,14 @@ function SeasonalDetailModal({
     }
   }, p.accepts_undergrad && React.createElement("span", {
     className: "yz-level is-open"
-  }, "Undergraduate"), p.accepts_grad && React.createElement("span", {
+  }, t.v('Undergraduate')), p.accepts_grad && React.createElement("span", {
     className: "yz-level is-open"
-  }, "Graduate")), (p.language_of_instruction_1 || p.language_of_instruction_2) && React.createElement("dl", {
+  }, t.v('Graduate'))), (p.language_of_instruction_1 || p.language_of_instruction_2) && React.createElement("dl", {
     className: "yz-kv",
     style: {
       marginTop: 12
     }
-  }, React.createElement("dt", null, "Language of instruction"), React.createElement("dd", null, [p.language_of_instruction_1, p.language_of_instruction_2].filter(Boolean).join(' · '), p.lang2_level && React.createElement("span", {
+  }, React.createElement("dt", null, t('Language of instruction')), React.createElement("dd", null, [p.language_of_instruction_1, p.language_of_instruction_2].filter(Boolean).map(l => t.v(l)).join(' · '), p.lang2_level && React.createElement("span", {
     className: "yz-kv-note"
   }, " \u2014 ", p.lang2_level))), p.language_other_notes && React.createElement("p", {
     className: "yz-area-text",
@@ -4485,17 +4704,17 @@ function SeasonalDetailModal({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Study areas"), React.createElement("h3", {
+  }, t('Study areas')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Admission notes")), p.available_areas && React.createElement("div", {
+  }, t('Admission notes'))), p.available_areas && React.createElement("div", {
     className: "yz-area"
   }, React.createElement("div", {
     className: "yz-area-head"
   }, React.createElement("span", {
     className: "yz-area-badge"
-  }, "Available"), React.createElement("p", {
+  }, t('Available')), React.createElement("p", {
     className: "yz-area-title"
-  }, "Open areas")), React.createElement("p", {
+  }, t('Open areas'))), React.createElement("p", {
     className: "yz-area-text"
   }, p.available_areas)), p.restricted_areas && React.createElement("div", {
     className: "yz-area"
@@ -4503,9 +4722,9 @@ function SeasonalDetailModal({
     className: "yz-area-head"
   }, React.createElement("span", {
     className: "yz-area-badge"
-  }, "Restricted"), React.createElement("p", {
+  }, t('Restricted')), React.createElement("p", {
     className: "yz-area-title"
-  }, "Restrictions")), React.createElement("p", {
+  }, t('Restrictions'))), React.createElement("p", {
     className: "yz-area-text"
   }, p.restricted_areas)), p.admission_notes && React.createElement("div", {
     className: "yz-area"
@@ -4513,9 +4732,9 @@ function SeasonalDetailModal({
     className: "yz-area-head"
   }, React.createElement("span", {
     className: "yz-area-badge"
-  }, "Notes"), React.createElement("p", {
+  }, t('Notes')), React.createElement("p", {
     className: "yz-area-title"
-  }, "Admission notes")), React.createElement("p", {
+  }, t('Admission notes'))), React.createElement("p", {
     className: "yz-area-text",
     style: {
       whiteSpace: 'pre-line'
@@ -4526,11 +4745,11 @@ function SeasonalDetailModal({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Living"), React.createElement("h3", {
+  }, t('Living')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Housing & calendar")), p.housing_guaranteed && React.createElement("p", {
+  }, t('Housing & calendar'))), p.housing_guaranteed && React.createElement("p", {
     className: "yz-area-text"
-  }, React.createElement("strong", null, "Housing guaranteed:"), " ", p.housing_guaranteed), p.housing_info && React.createElement("p", {
+  }, React.createElement("strong", null, t('Housing guaranteed:')), " ", p.housing_guaranteed), p.housing_info && React.createElement("p", {
     className: "yz-area-text",
     style: {
       whiteSpace: 'pre-line',
@@ -4548,23 +4767,25 @@ function SeasonalDetailModal({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Location"), React.createElement("h3", {
+  }, t('Location')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Campus map")), React.createElement("div", {
+  }, t('Campus map'))), React.createElement("div", {
     className: "yz-map"
   }, React.createElement("iframe", {
     src: mapSrc,
     loading: "lazy",
-    title: `Map of ${p.university_name}`
+    title: t('Map of {name}', {
+      name: p.university_name
+    })
   }))), p.transcript_info && React.createElement("div", {
     className: "yz-sect"
   }, React.createElement("div", {
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "After your program"), React.createElement("h3", {
+  }, t('After your program')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Transcript")), React.createElement("div", {
+  }, t('Transcript'))), React.createElement("div", {
     className: "yz-prose",
     style: {
       whiteSpace: 'pre-line'
@@ -4575,9 +4796,9 @@ function SeasonalDetailModal({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Reference"), React.createElement("h3", {
+  }, t('Reference')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Factsheet")), React.createElement("div", {
+  }, t('Factsheet'))), React.createElement("div", {
     className: "yz-links"
   }, React.createElement("a", {
     className: "yz-link",
@@ -4590,11 +4811,11 @@ function SeasonalDetailModal({
     className: "yz-link-body"
   }, React.createElement("p", {
     className: "yz-link-title"
-  }, "Factsheet"), React.createElement("p", {
+  }, t('Factsheet')), React.createElement("p", {
     className: "yz-link-url"
-  }, "Detailed program information (PDF)")), React.createElement("span", {
+  }, t('Detailed program information (PDF)'))), React.createElement("span", {
     className: "yz-link-cta"
-  }, "Open \u2197"))))), React.createElement("div", {
+  }, t('Open'), " \u2197"))))), React.createElement("div", {
     className: "modal-footer"
   }, React.createElement("div", {
     className: "modal-nav-group"
@@ -4603,48 +4824,51 @@ function SeasonalDetailModal({
     target: "_blank",
     rel: "noopener noreferrer",
     className: "btn btn-primary"
-  }, "Visit Website"))));
+  }, t('Visit Website')))));
 }
 function RevisedToeflLine({
   u
 }) {
-  const t = u.toeflNew || {};
-  if (t.overall == null) {
+  const t = useT();
+  const fl = u.toeflNew || {};
+  if (fl.overall == null) {
     return React.createElement("span", {
       className: "yz-kv-note"
-    }, "Revised TOEFL requirement: being confirmed");
+    }, t('Revised TOEFL requirement: being confirmed'));
   }
-  const band = v => Number(v).toFixed(1);
-  const parts = [`Overall ${band(t.overall)}`].concat(['reading', 'listening', 'speaking', 'writing'].filter(s => t[s] != null).map(s => `${REVISED_TOEFL_LABELS[s]} ${band(t[s])}`));
+  const band = v => t.v(RequirementsLib.revisedBandText(v));
+  const parts = [`${t.v('Overall')} ${band(fl.overall)}`].concat(['reading', 'listening', 'speaking', 'writing'].filter(s => fl[s] != null).map(s => `${t.v(REVISED_TOEFL_LABELS[s])} ${band(fl[s])}`));
   return React.createElement("span", {
     className: "yz-kv-note"
-  }, "Revised TOEFL (1.0\u20136.0): ", parts.join(' · '));
+  }, t('Revised TOEFL (1.0–6.0):'), " ", parts.join(' · '));
 }
 function ToeflFloor() {
+  const t = useT();
   return React.createElement("div", {
     className: "yz-floor yz-floor-inline"
   }, React.createElement("span", {
     className: "yz-floor-head"
-  }, "OIA minimum required even if not listed"), ' ', "Humanities \xB7 Social Sciences ", React.createElement("b", null, "79"), ", Sciences \xB7 Engineering \xB7 Arts \xB7 Sports \xB7 Medical ", React.createElement("b", null, "68"), ", Graduate ", React.createElement("b", null, "100"));
+  }, t('OIA minimum required even if not listed')), ' ', t('Humanities · Social Sciences'), " ", React.createElement("b", null, "79"), ", ", t('Sciences · Engineering · Arts · Sports · Medical'), " ", React.createElement("b", null, "68"), ", ", t.v('Graduate'), " ", React.createElement("b", null, "100"));
 }
 function EligibilityPanel({
   u,
   linkify
 }) {
+  const t = useT();
   const hasEnglish = u.language1 === 'English';
   const hasOther = !!u.language2;
   const twoTracks = hasEnglish && hasOther;
   const subscores = u.toeflSubscores;
-  const otherReq = u.lang2Level ? `${u.language2} · ${u.lang2Level}` : u.language2;
+  const otherReq = u.lang2Level ? `${t.v(u.language2)} · ${u.lang2Level}` : t.v(u.language2);
   return React.createElement(React.Fragment, null, (u.labels.length > 0 || u.notes) && React.createElement("div", {
     className: "yz-sect"
   }, React.createElement("div", {
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Notice"), React.createElement("h3", {
+  }, t('Notice')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "From OIA")), u.labels.length > 0 && React.createElement("div", {
+  }, t('From OIA'))), u.labels.length > 0 && React.createElement("div", {
     style: {
       marginBottom: u.notes ? 10 : 0
     }
@@ -4663,35 +4887,43 @@ function EligibilityPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Open to")), React.createElement("div", {
+  }, t('Open to'))), React.createElement("div", {
     className: "yz-levels"
   }, u.acceptsUG && React.createElement("span", {
     className: "yz-level is-open"
-  }, "Undergraduate"), u.acceptsGrad && React.createElement("span", {
+  }, t.v('Undergraduate')), u.acceptsGrad && React.createElement("span", {
     className: "yz-level is-open"
-  }, "Graduate"))), React.createElement("div", {
+  }, t.v('Graduate')))), React.createElement("div", {
     className: "yz-sect"
   }, React.createElement("div", {
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Academic"), React.createElement("h3", {
+  }, t('Academic')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Grade & language requirements")), React.createElement("dl", {
+  }, t('Grade & language requirements'))), React.createElement("dl", {
     className: "yz-kv"
-  }, React.createElement("dt", null, "GPA Required (4.3)"), React.createElement("dd", null, u.gpaRequired ?? 'Not specified'), React.createElement("dt", null, "Majors"), React.createElement("dd", null, RequirementsLib.majorLabel(u.majorRestriction))), twoTracks ? React.createElement("div", {
+  }, React.createElement("dt", null, t('GPA Required (4.3)')), React.createElement("dd", null, u.gpaRequired ?? t('Not specified')), React.createElement("dt", null, t('Majors')), React.createElement("dd", null, t.v(RequirementsLib.majorLabel(u.majorRestriction)), u.majorRestrictionNote && React.createElement("span", {
+    className: "yz-kv-note"
+  }, u.majorRestrictionNote), u.majorRestrictionSource && React.createElement("span", {
+    className: "yz-kv-note"
+  }, React.createElement("a", {
+    href: u.majorRestrictionSource,
+    target: "_blank",
+    rel: "noopener noreferrer"
+  }, t('Source'))))), twoTracks ? React.createElement("div", {
     className: "yz-tracks"
   }, React.createElement("p", {
     className: "yz-tracks-head"
-  }, "Language \u2014 choose ONE track (you do not need both)"), React.createElement("div", {
+  }, t('Language — choose ONE track (you do not need both)')), React.createElement("div", {
     className: "yz-track-grid"
   }, React.createElement("div", {
     className: "yz-track"
   }, React.createElement("p", {
     className: "yz-track-name"
-  }, "English track"), React.createElement("p", {
+  }, t('English track')), React.createElement("p", {
     className: "yz-track-req"
-  }, "TOEFL iBT ", u.toefl ?? 'Not specified'), subscores && React.createElement("p", {
+  }, "TOEFL iBT ", u.toefl ?? t('Not specified')), subscores && React.createElement("p", {
     className: "yz-track-note",
     style: {
       whiteSpace: 'pre-line'
@@ -4704,36 +4936,38 @@ function EligibilityPanel({
     className: "yz-track"
   }, React.createElement("p", {
     className: "yz-track-name"
-  }, u.language2, " track"), React.createElement("p", {
+  }, t('{language} track', {
+    language: t.v(u.language2)
+  })), React.createElement("p", {
     className: "yz-track-req"
   }, otherReq), u.languageOtherNotes && React.createElement("p", {
     className: "yz-track-note"
   }, u.languageOtherNotes))), React.createElement("p", {
     className: "yz-track-foot"
-  }, "Apply in one language only \u2014 meet the requirement for the track you choose, not both.")) : React.createElement("dl", {
+  }, t('Apply in one language only — meet the requirement for the track you choose, not both.'))) : React.createElement("dl", {
     className: "yz-kv",
     style: {
       marginTop: 12
     }
-  }, hasEnglish && React.createElement(React.Fragment, null, React.createElement("dt", null, "TOEFL iBT"), React.createElement("dd", null, u.toefl ?? 'Not specified', subscores && React.createElement("span", {
+  }, hasEnglish && React.createElement(React.Fragment, null, React.createElement("dt", null, "TOEFL iBT"), React.createElement("dd", null, u.toefl ?? t('Not specified'), subscores && React.createElement("span", {
     className: "yz-kv-note",
     style: {
       whiteSpace: 'pre-line'
     }
   }, linkify(subscores)), React.createElement(RevisedToeflLine, {
     u: u
-  }), React.createElement(ToeflFloor, null))), !hasEnglish && hasOther && React.createElement(React.Fragment, null, React.createElement("dt", null, u.language2), React.createElement("dd", null, u.lang2Level || 'See factsheet', u.languageOtherNotes && React.createElement("span", {
+  }), React.createElement(ToeflFloor, null))), !hasEnglish && hasOther && React.createElement(React.Fragment, null, React.createElement("dt", null, t.v(u.language2)), React.createElement("dd", null, u.lang2Level || t('See factsheet'), u.languageOtherNotes && React.createElement("span", {
     className: "yz-kv-note"
-  }, u.languageOtherNotes))), !hasEnglish && !hasOther && React.createElement(React.Fragment, null, React.createElement("dt", null, "Language"), React.createElement("dd", {
+  }, u.languageOtherNotes))), !hasEnglish && !hasOther && React.createElement(React.Fragment, null, React.createElement("dt", null, t('Language')), React.createElement("dd", {
     className: "muted"
-  }, "See factsheet"))), u.content && u.content.academic_requirements && React.createElement("div", {
+  }, t('See factsheet')))), u.content && u.content.academic_requirements && React.createElement("div", {
     className: "yz-sub",
     style: {
       marginTop: 14
     }
   }, React.createElement("p", {
     className: "yz-sub-title"
-  }, "Academic requirements"), React.createElement("div", {
+  }, t('Academic requirements')), React.createElement("div", {
     className: "yz-prose"
   }, renderRichText(u.content.academic_requirements)))), (u.availableAreas || u.restrictedAreas || u.admissionNotes) && React.createElement("div", {
     className: "yz-sect"
@@ -4741,17 +4975,17 @@ function EligibilityPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Study areas"), React.createElement("h3", {
+  }, t('Study areas')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Where you can study")), u.availableAreas && React.createElement("div", {
+  }, t('Where you can study'))), u.availableAreas && React.createElement("div", {
     className: "yz-area"
   }, React.createElement("div", {
     className: "yz-area-head"
   }, React.createElement("span", {
     className: "yz-area-badge"
-  }, "Available"), React.createElement("p", {
+  }, t('Available')), React.createElement("p", {
     className: "yz-area-title"
-  }, "Open areas")), React.createElement("p", {
+  }, t('Open areas'))), React.createElement("p", {
     className: "yz-area-text"
   }, linkify(u.availableAreas))), u.restrictedAreas && React.createElement("div", {
     className: "yz-area"
@@ -4759,9 +4993,9 @@ function EligibilityPanel({
     className: "yz-area-head"
   }, React.createElement("span", {
     className: "yz-area-badge"
-  }, "Restricted"), React.createElement("p", {
+  }, t('Restricted')), React.createElement("p", {
     className: "yz-area-title"
-  }, "Faculty-level restrictions")), React.createElement("p", {
+  }, t('Faculty-level restrictions'))), React.createElement("p", {
     className: "yz-area-text"
   }, linkify(u.restrictedAreas))), u.admissionNotes && React.createElement("div", {
     className: "yz-area"
@@ -4769,9 +5003,9 @@ function EligibilityPanel({
     className: "yz-area-head"
   }, React.createElement("span", {
     className: "yz-area-badge"
-  }, "Notes"), React.createElement("p", {
+  }, t('Notes')), React.createElement("p", {
     className: "yz-area-title"
-  }, "Admission notes")), React.createElement("p", {
+  }, t('Admission notes'))), React.createElement("p", {
     className: "yz-area-text"
   }, linkify(u.admissionNotes)))), u.transcriptInfo && React.createElement("div", {
     className: "yz-sect"
@@ -4779,9 +5013,9 @@ function EligibilityPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "After your exchange"), React.createElement("h3", {
+  }, t('After your exchange')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Transcript")), React.createElement("div", {
+  }, t('Transcript'))), React.createElement("div", {
     className: "yz-prose",
     style: {
       whiteSpace: 'pre-line'
@@ -4792,9 +5026,9 @@ function EligibilityPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Reference"), React.createElement("h3", {
+  }, t('Reference')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Factsheet")), React.createElement("div", {
+  }, t('Factsheet'))), React.createElement("div", {
     className: "yz-links"
   }, React.createElement("a", {
     className: "yz-link",
@@ -4807,19 +5041,20 @@ function EligibilityPanel({
     className: "yz-link-body"
   }, React.createElement("p", {
     className: "yz-link-title"
-  }, "Factsheet"), React.createElement("p", {
+  }, t('Factsheet')), React.createElement("p", {
     className: "yz-link-url"
-  }, "Detailed university information (PDF)")), React.createElement("span", {
+  }, t('Detailed university information (PDF)'))), React.createElement("span", {
     className: "yz-link-cta"
-  }, "Open \u2197")))));
+  }, t('Open'), " \u2197")))));
 }
 function AboutPanel({
   u
 }) {
+  const t = useT();
   const c = u.content || {};
   const links = c.useful_links ? parsePipeLines(c.useful_links).slice(0, 6) : [];
   if (u.additionalLink) links.push({
-    label: 'More information',
+    label: t('More information'),
     url: u.additionalLink
   });
   const hasLiving = c.accommodation || u.housingInfo || u.academicCalendar || u.housingGuaranteed;
@@ -4832,31 +5067,35 @@ function AboutPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Overview"), React.createElement("h3", {
+  }, t('Overview')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "About the university")), c.about_text && React.createElement("div", {
+  }, t('About the university'))), c.about_text && React.createElement("div", {
     className: "yz-sub"
   }, React.createElement("p", {
     className: "yz-sub-title"
-  }, "About ", schoolShort), React.createElement("div", {
+  }, t('About {name}', {
+    name: schoolShort
+  })), React.createElement("div", {
     className: "yz-prose"
   }, renderRichText(c.about_text))), (c.campus_location || mapSrc) && React.createElement("div", {
     className: "yz-sub"
   }, React.createElement("p", {
     className: "yz-sub-title"
-  }, "Campus & Location"), c.campus_location && React.createElement("div", {
+  }, t('Campus & Location')), c.campus_location && React.createElement("div", {
     className: "yz-prose"
   }, renderRichText(c.campus_location)), mapSrc && React.createElement("div", {
     className: "yz-map"
   }, React.createElement("iframe", {
     src: mapSrc,
     loading: "lazy",
-    title: `Map of ${schoolShort}`
+    title: t('Map of {name}', {
+      name: schoolShort
+    })
   }))), c.why_yonsei && React.createElement("div", {
     className: "yz-sub"
   }, React.createElement("p", {
     className: "yz-sub-title"
-  }, "Why this university"), React.createElement("div", {
+  }, t('Why this university')), React.createElement("div", {
     className: "yz-prose"
   }, renderRichText(c.why_yonsei)))), hasLiving && React.createElement("div", {
     className: "yz-sect"
@@ -4864,31 +5103,31 @@ function AboutPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Living & logistics"), React.createElement("h3", {
+  }, t('Living & logistics')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Housing and the academic year")), c.accommodation && React.createElement("div", {
+  }, t('Housing and the academic year'))), c.accommodation && React.createElement("div", {
     className: "yz-sub"
   }, React.createElement("p", {
     className: "yz-sub-title"
-  }, "Accommodation"), React.createElement("div", {
+  }, t('Accommodation')), React.createElement("div", {
     className: "yz-prose"
   }, renderRichText(c.accommodation))), u.housingInfo && React.createElement("div", {
     className: "yz-sub"
   }, React.createElement("p", {
     className: "yz-sub-title"
-  }, "Housing information"), React.createElement("div", {
+  }, t('Housing information')), React.createElement("div", {
     className: "yz-prose"
   }, React.createElement("p", null, linkifyText(u.housingInfo)))), u.housingGuaranteed && React.createElement("div", {
     className: "yz-sub"
   }, React.createElement("p", {
     className: "yz-sub-title"
-  }, "On-campus housing guaranteed?"), React.createElement("div", {
+  }, t('On-campus housing guaranteed?')), React.createElement("div", {
     className: "yz-prose"
   }, React.createElement("p", null, u.housingGuaranteed))), u.academicCalendar && React.createElement("div", {
     className: "yz-sub"
   }, React.createElement("p", {
     className: "yz-sub-title"
-  }, "Academic calendar"), React.createElement("div", {
+  }, t('Academic calendar')), React.createElement("div", {
     className: "yz-prose"
   }, React.createElement("p", null, linkifyText(u.academicCalendar))))), c.student_tips && React.createElement("div", {
     className: "yz-sect"
@@ -4896,9 +5135,9 @@ function AboutPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "From past exchange students"), React.createElement("h3", {
+  }, t('From past exchange students')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Tips & experiences")), React.createElement("div", {
+  }, t('Tips & experiences'))), React.createElement("div", {
     className: "yz-prose"
   }, renderRichText(c.student_tips))), links.length > 0 && React.createElement("div", {
     className: "yz-sect"
@@ -4906,9 +5145,9 @@ function AboutPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Resources"), React.createElement("h3", {
+  }, t('Resources')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Useful Links")), React.createElement("div", {
+  }, t('Useful Links'))), React.createElement("div", {
     className: "yz-links"
   }, links.map((l, i) => React.createElement("a", {
     key: i,
@@ -4926,7 +5165,7 @@ function AboutPanel({
     className: "yz-link-url"
   }, l.url)), React.createElement("span", {
     className: "yz-link-cta"
-  }, "Open \u2197"))))));
+  }, t('Open'), " \u2197"))))));
 }
 function linkifyText(text) {
   if (!text) return text;
@@ -4946,6 +5185,7 @@ function linkifyText(text) {
 function MediaPanel({
   u
 }) {
+  const t = useT();
   const c = u.content || {};
   const videos = c.video_links ? parsePipeLines(c.video_links).slice(0, 6) : [];
   const gallery = c.gallery_urls ? String(c.gallery_urls).split('\n').map(s => s.trim()).filter(Boolean) : [];
@@ -4956,7 +5196,7 @@ function MediaPanel({
       style: {
         color: 'var(--ink-muted)'
       }
-    }, React.createElement("p", null, "No videos, photos, or social channels have been added for this university yet."));
+    }, React.createElement("p", null, t('No videos, photos, or social channels have been added for this university yet.')));
   }
   return React.createElement(React.Fragment, null, videos.length > 0 && React.createElement("div", {
     className: "yz-sect"
@@ -4964,9 +5204,9 @@ function MediaPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Videos"), React.createElement("h3", {
+  }, t('Videos')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Watch the campus and program")), React.createElement("div", {
+  }, t('Watch the campus and program'))), React.createElement("div", {
     className: "yz-videos"
   }, videos.map((v, i) => {
     const ytId = getYouTubeId(v.url);
@@ -4988,7 +5228,7 @@ function MediaPanel({
       className: "yz-video-body"
     }, React.createElement("p", {
       className: "yz-video-title"
-    }, v.label || 'Watch'), React.createElement("span", {
+    }, v.label || t('Watch')), React.createElement("span", {
       className: "yz-video-host"
     }, getVideoHost(v.url))));
   }))), gallery.length > 0 && React.createElement("div", {
@@ -4997,14 +5237,17 @@ function MediaPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Photos"), React.createElement("h3", {
+  }, t('Photos')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Gallery")), React.createElement("div", {
+  }, t('Gallery'))), React.createElement("div", {
     className: "detail-gallery"
   }, gallery.map((src, i) => React.createElement("img", {
     key: i,
     src: src,
-    alt: `${u.name} photo ${i + 1}`,
+    alt: t('{name} photo {n}', {
+      name: u.name,
+      n: i + 1
+    }),
     loading: "lazy"
   })))), socials.length > 0 && React.createElement("div", {
     className: "yz-sect"
@@ -5012,9 +5255,9 @@ function MediaPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Social"), React.createElement("h3", {
+  }, t('Social')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Follow the university")), React.createElement("div", {
+  }, t('Follow the university'))), React.createElement("div", {
     className: "yz-socials"
   }, socials.map((s, i) => {
     const SocialIcon = getSocialIcon(s.url);
@@ -5033,10 +5276,11 @@ function ApplyPanel({
   u,
   recruiting
 }) {
+  const t = useT();
   const fields = TermLib.activeDeadlineFields(SEMESTER.code);
   const year = TermLib.deadlineYear(SEMESTER.code);
-  const nomDate = TermLib.formatDeadline(u[fields.nom], year) || 'TBA';
-  const appDate = TermLib.formatDeadline(u[fields.app], year) || 'TBA';
+  const nomDate = TermLib.formatDeadline(u[fields.nom], year) || t('TBA');
+  const appDate = TermLib.formatDeadline(u[fields.app], year) || t('TBA');
   const orientation = TermLib.orientationLabel(SEMESTER.code);
   const [openAcc, setOpenAcc] = useState('steps');
   const toggle = k => setOpenAcc(prev => prev === k ? null : k);
@@ -5045,102 +5289,102 @@ function ApplyPanel({
   if (!recruiting) return React.createElement(ApplyNotRecruiting, {
     u: u
   });
-  const orientationSub = `${orientation} · online (${TermLib.parseSemester(SEMESTER.code).season === 'spring' ? 'Spring intake: the November before departure' : 'Fall intake: the May before departure'})`;
+  const orientationSub = `${orientation} · ${t('online')} (${TermLib.parseSemester(SEMESTER.code).season === 'spring' ? t('Spring intake: the November before departure') : t('Fall intake: the May before departure')})`;
   const STEPS = uic ? [{
     n: 1,
     who: 'oia',
     tag: 'OIA · UIC',
-    text: 'Review the OIA and UIC exchange program general information',
-    sub: 'You may also be invited to a UIC-exclusive exchange mingling event held at the beginning of the semester.',
-    subTag: 'UIC · You',
+    text: t('Review the OIA and UIC exchange program general information'),
+    sub: t('You may also be invited to a UIC-exclusive exchange mingling event held at the beginning of the semester.'),
+    subTag: `UIC · ${t('You')}`,
     subWho: 'you'
   }, {
     n: 2,
     who: 'oia',
     tag: 'UIC',
-    text: 'UIC submits your nomination to the host university'
+    text: t('UIC submits your nomination to the host university')
   }, {
     n: 3,
     who: 'host',
-    tag: 'Host',
-    text: 'Host university confirms the nomination'
+    tag: t('Host'),
+    text: t('Host university confirms the nomination')
   }, {
     n: 4,
     who: 'oia',
-    tag: 'UIC · Host',
-    text: 'Host university and UIC send application instructions by email'
+    tag: `UIC · ${t('Host')}`,
+    text: t('Host university and UIC send application instructions by email')
   }, {
     n: 5,
     who: 'you',
-    tag: 'You',
-    text: 'You submit your application and required documents to the host'
+    tag: t('You'),
+    text: t('You submit your application and required documents to the host')
   }, {
     n: 6,
     who: 'you',
-    tag: 'You',
-    text: 'Check the OIA online pre-departure orientation materials which also apply to UIC-exclusive exchange students in most cases.',
+    tag: t('You'),
+    text: t('Check the OIA online pre-departure orientation materials which also apply to UIC-exclusive exchange students in most cases.'),
     sub: orientationSub
   }, {
     n: 7,
     who: 'host',
-    tag: 'Host',
-    text: 'Receive the Letter of Acceptance from the host'
+    tag: t('Host'),
+    text: t('Receive the Letter of Acceptance from the host')
   }, {
     n: 8,
     who: 'you',
-    tag: 'You',
-    text: 'Apply for your visa'
+    tag: t('You'),
+    text: t('Apply for your visa')
   }, {
     n: 9,
     who: 'you',
-    tag: 'You',
-    text: 'Prepare for departure'
+    tag: t('You'),
+    text: t('Prepare for departure')
   }] : [{
     n: 1,
     who: 'oia',
     tag: 'OIA',
-    text: 'Review the OIA exchange program general information'
+    text: t('Review the OIA exchange program general information')
   }, {
     n: 2,
     who: 'oia',
     tag: 'OIA',
-    text: 'OIA submits your nomination to the host university'
+    text: t('OIA submits your nomination to the host university')
   }, {
     n: 3,
     who: 'host',
-    tag: 'Host',
-    text: 'Host university confirms the nomination'
+    tag: t('Host'),
+    text: t('Host university confirms the nomination')
   }, {
     n: 4,
     who: 'oia',
-    tag: 'OIA · Host',
-    text: 'Host university and OIA send application instructions by email'
+    tag: `OIA · ${t('Host')}`,
+    text: t('Host university and OIA send application instructions by email')
   }, {
     n: 5,
     who: 'you',
-    tag: 'You',
-    text: 'You submit your application and required documents to the host'
+    tag: t('You'),
+    text: t('You submit your application and required documents to the host')
   }, {
     n: 6,
     who: 'you',
-    tag: 'You',
-    text: 'Attend the OIA online pre-departure orientation',
+    tag: t('You'),
+    text: t('Attend the OIA online pre-departure orientation'),
     sub: orientationSub
   }, {
     n: 7,
     who: 'host',
-    tag: 'Host',
-    text: 'Receive the Letter of Acceptance from the host'
+    tag: t('Host'),
+    text: t('Receive the Letter of Acceptance from the host')
   }, {
     n: 8,
     who: 'you',
-    tag: 'You',
-    text: 'Apply for your visa'
+    tag: t('You'),
+    text: t('Apply for your visa')
   }, {
     n: 9,
     who: 'you',
-    tag: 'You',
-    text: 'Prepare for departure'
+    tag: t('You'),
+    text: t('Prepare for departure')
   }];
   return React.createElement(React.Fragment, null, React.createElement("div", {
     className: "yz-sect"
@@ -5148,61 +5392,67 @@ function ApplyPanel({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Key deadlines \xB7 ", SEMESTER.full, " (", SEMESTER.code, ")"), React.createElement("h3", {
+  }, t('Key deadlines'), " \xB7 ", SEMESTER.full, " (", SEMESTER.code, ")"), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Nomination comes first, then application")), React.createElement("div", {
+  }, t('Nomination comes first, then application'))), React.createElement("div", {
     className: "yz-seq"
   }, React.createElement("div", {
     className: "yz-seq-card is-1"
   }, React.createElement("p", {
     className: "yz-seq-step"
-  }, "Step 1"), React.createElement("p", {
+  }, t('Step 1')), React.createElement("p", {
     className: "yz-seq-who"
-  }, ORG, " nominates you"), React.createElement("p", {
+  }, t('{org} nominates you', {
+    org: ORG
+  })), React.createElement("p", {
     className: "yz-seq-label"
-  }, "Nomination deadline"), React.createElement("p", {
+  }, t('Nomination deadline')), React.createElement("p", {
     className: "yz-seq-date"
   }, nomDate), React.createElement("p", {
     className: "yz-seq-desc"
-  }, ORG, " submits your nomination to the host university. You cannot do this step yourself.")), React.createElement("div", {
+  }, t('{org} submits your nomination to the host university. You cannot do this step yourself.', {
+    org: ORG
+  }))), React.createElement("div", {
     className: "yz-seq-arrow"
   }, React.createElement(IconArrowRight, null)), React.createElement("div", {
     className: "yz-seq-card is-2"
   }, React.createElement("p", {
     className: "yz-seq-step"
-  }, "Step 2"), React.createElement("p", {
+  }, t('Step 2')), React.createElement("p", {
     className: "yz-seq-who"
-  }, "You apply to the host"), React.createElement("p", {
+  }, t('You apply to the host')), React.createElement("p", {
     className: "yz-seq-label"
-  }, "Application deadline"), React.createElement("p", {
+  }, t('Application deadline')), React.createElement("p", {
     className: "yz-seq-date"
   }, appDate), React.createElement("p", {
     className: "yz-seq-desc"
-  }, "Only after nomination is confirmed and you receive application instructions."))), React.createElement("div", {
+  }, t('Only after nomination is confirmed and you receive application instructions.')))), React.createElement("div", {
     className: "yz-keynote"
-  }, React.createElement(IconInfo, null), React.createElement("span", null, "Meeting the application deadline alone does not secure your place. You must first be nominated by ", ORG, " during the nomination period \u2014 students cannot complete the nomination step themselves."))), React.createElement("div", {
+  }, React.createElement(IconInfo, null), React.createElement("span", null, t('Meeting the application deadline alone does not secure your place. You must first be nominated by {org} during the nomination period — students cannot complete the nomination step themselves.', {
+    org: ORG
+  })))), React.createElement("div", {
     className: "yz-sect"
   }, React.createElement("div", {
     className: "yz-warn"
   }, React.createElement(IconAlert, null), React.createElement("div", null, React.createElement("p", {
     className: "yz-warn-title"
-  }, "Placement does not guarantee final admission"), React.createElement("p", {
+  }, t('Placement does not guarantee final admission')), React.createElement("p", {
     className: "yz-warn-text"
-  }, "Even if you are nominated by Yonsei, the host university reserves the right to reject students who do not meet its requirements. Cancellation due to unfulfilled requirements is solely the student's responsibility.")))), React.createElement("div", {
+  }, t("Even if you are nominated by Yonsei, the host university reserves the right to reject students who do not meet its requirements. Cancellation due to unfulfilled requirements is solely the student's responsibility."))))), React.createElement("div", {
     className: "yz-sect"
   }, React.createElement("div", {
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Process & details"), React.createElement("h3", {
+  }, t('Process & details')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Understand the full path")), React.createElement(Accordion, {
-    title: "Steps to final admission",
+  }, t('Understand the full path'))), React.createElement(Accordion, {
+    title: t('Steps to final admission'),
     open: openAcc === 'steps',
     onToggle: () => toggle('steps')
   }, React.createElement("div", {
     className: "yz-flow-legend"
-  }, React.createElement("span", null, "Who acts: ", React.createElement("b", null, "You"), " = your action \xB7 ", ORG, " / Host = handled for you")), React.createElement("div", {
+  }, React.createElement("span", null, t('Who acts:'), " ", React.createElement("b", null, t('You')), " = ", t('your action'), " \xB7 ", ORG, " / ", t('Host'), " = ", t('handled for you'))), React.createElement("div", {
     className: "yz-flow"
   }, STEPS.map(s => React.createElement("div", {
     key: s.n,
@@ -5220,34 +5470,40 @@ function ApplyPanel({
   }, s.sub, s.subTag && React.createElement("span", {
     className: `yz-fstep-tag tag-${s.subWho || 'you'}`
   }, s.subTag))))))), React.createElement(Accordion, {
-    title: "What is nomination?",
+    title: t('What is nomination?'),
     open: openAcc === 'nom',
     onToggle: () => toggle('nom')
   }, React.createElement("div", {
     className: "yz-prose"
-  }, React.createElement("p", null, "Nomination is the process where ", ORG, " officially recommends students to the host university during the designated nomination period. Students cannot complete this step themselves."), React.createElement("p", null, "Once the host university confirms the nomination, both ", ORG, " and the host will send you application instructions individually. Please submit your documents according to those instructions.")), React.createElement("p", {
+  }, React.createElement("p", null, t('Nomination is the process where {org} officially recommends students to the host university during the designated nomination period. Students cannot complete this step themselves.', {
+    org: ORG
+  })), React.createElement("p", null, t('Once the host university confirms the nomination, both {org} and the host will send you application instructions individually. Please submit your documents according to those instructions.', {
+    org: ORG
+  }))), React.createElement("p", {
     className: "yz-inline-note"
-  }, "If you do not receive an email from ", ORG, " by the nomination deadline, please check your spam folder and contact us.")), React.createElement(Accordion, {
-    title: "How admission decisions work",
+  }, t('If you do not receive an email from {org} by the nomination deadline, please check your spam folder and contact us.', {
+    org: ORG
+  }))), React.createElement(Accordion, {
+    title: t('How admission decisions work'),
     open: openAcc === 'decisions',
     onToggle: () => toggle('decisions')
   }, React.createElement("div", {
     className: "yz-prose"
-  }, React.createElement("p", null, "Final admission decisions are made by the host university. The timing may vary by university, and even among students at the same university."), React.createElement("p", null, "Even if you submit your application early, you may receive your admission decision later than students at other universities. Please check your email regularly after applying to stay informed before departure.")))), React.createElement("div", {
+  }, React.createElement("p", null, t('Final admission decisions are made by the host university. The timing may vary by university, and even among students at the same university.')), React.createElement("p", null, t('Even if you submit your application early, you may receive your admission decision later than students at other universities. Please check your email regularly after applying to stay informed before departure.'))))), React.createElement("div", {
     className: "yz-sect"
   }, React.createElement("div", {
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "While you wait"), React.createElement("h3", {
+  }, t('While you wait')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "Before you receive application instructions")), React.createElement("p", {
+  }, t('Before you receive application instructions'))), React.createElement("p", {
     className: "yz-prose",
     style: {
       color: 'var(--ink-muted)',
       margin: '0 0 14px'
     }
-  }, "Familiarize yourself with your host country and university \u2014 available departments, course offerings, and housing procedures."), React.createElement("div", {
+  }, t('Familiarize yourself with your host country and university — available departments, course offerings, and housing procedures.')), React.createElement("div", {
     className: "yz-links"
   }, u.website && React.createElement("a", {
     className: "yz-link",
@@ -5260,11 +5516,11 @@ function ApplyPanel({
     className: "yz-link-body"
   }, React.createElement("p", {
     className: "yz-link-title"
-  }, "Host university website"), React.createElement("p", {
+  }, t('Host university website')), React.createElement("p", {
     className: "yz-link-url"
   }, u.website)), React.createElement("span", {
     className: "yz-link-cta"
-  }, "Open \u2197")), React.createElement("a", {
+  }, t('Open'), " \u2197")), React.createElement("a", {
     className: "yz-link",
     href: uic ? 'https://uic.yonsei.ac.kr' : 'https://portal.yonsei.ac.kr',
     target: "_blank",
@@ -5275,11 +5531,11 @@ function ApplyPanel({
     className: "yz-link-body"
   }, React.createElement("p", {
     className: "yz-link-title"
-  }, uic ? 'UIC Website — Experience Reports' : 'Yonsei Portal — Experience Reports'), React.createElement("p", {
+  }, uic ? t('UIC Website — Experience Reports') : t('Yonsei Portal — Experience Reports')), React.createElement("p", {
     className: "yz-link-url"
-  }, uic ? 'ACADEMICS > Exclusive Programs > Study Abroad > Experience Report' : 'Academic Information System → International Student Exchange')), React.createElement("span", {
+  }, uic ? 'ACADEMICS > Exclusive Programs > Study Abroad > Experience Report' : t('Academic Information System → International Student Exchange'))), React.createElement("span", {
     className: "yz-link-cta"
-  }, "Open \u2197")))));
+  }, t('Open'), " \u2197")))));
 }
 function Accordion({
   title,
@@ -5305,11 +5561,16 @@ function Accordion({
 function ApplyNotRecruiting({
   u
 }) {
+  const t = useT();
   const school = u.name.split(' - ')[0];
   const pending = !TermLib.isClosed(u, SEMESTER.code);
   const otherRound = u.roundStatus === 'other_round' || u.roundStatus === 'open' && !TermLib.offersTerm(u, SEMESTER.code) || !u.roundStatus && u.quota > 0 && !TermLib.offersTerm(u, SEMESTER.code);
-  const title = pending ? `${school}: ${SEMESTER.full} exchange slots are being confirmed` : otherRound ? `${school} does not offer a ${SEMESTER.full} exchange intake` : `${school} is not currently accepting exchange applications for ${SEMESTER.full}`;
-  const text = pending ? `OIA is confirming this university's ${SEMESTER.full} intake with the partner. Its program information remains available in the other tabs. Check this page again before the application period.` : otherRound ? `This university recruits exchange students only in the other semester, not ${SEMESTER.full}. Its program information remains available in the other tabs.` : "This university has no exchange slots in the current term. Its program information remains available in the other tabs. Recruitment availability can change each term — check this dashboard again, or see the factsheet for the university's typical intake pattern.";
+  const v = {
+    school,
+    term: SEMESTER.full
+  };
+  const title = pending ? t('{school}: {term} exchange slots are being confirmed', v) : otherRound ? t('{school} does not offer a {term} exchange intake', v) : t('{school} is not currently accepting exchange applications for {term}', v);
+  const text = pending ? t("OIA is confirming this university's {term} intake with the partner. Its program information remains available in the other tabs. Check this page again before the application period.", v) : otherRound ? t('This university recruits exchange students only in the other semester, not {term}. Its program information remains available in the other tabs.', v) : t("This university has no exchange slots in the current term. Its program information remains available in the other tabs. Recruitment availability can change each term — check this dashboard again, or see the factsheet for the university's typical intake pattern.");
   return React.createElement(React.Fragment, null, React.createElement("div", {
     className: "yz-sect"
   }, React.createElement("div", {
@@ -5324,9 +5585,9 @@ function ApplyNotRecruiting({
     className: "yz-sect-head"
   }, React.createElement("p", {
     className: "yz-sect-label"
-  }, "Learn more"), React.createElement("h3", {
+  }, t('Learn more')), React.createElement("h3", {
     className: "yz-sect-title"
-  }, "About this university")), React.createElement("div", {
+  }, t('About this university'))), React.createElement("div", {
     className: "yz-links"
   }, u.website && React.createElement("a", {
     className: "yz-link",
@@ -5339,11 +5600,11 @@ function ApplyNotRecruiting({
     className: "yz-link-body"
   }, React.createElement("p", {
     className: "yz-link-title"
-  }, "Host university website"), React.createElement("p", {
+  }, t('Host university website')), React.createElement("p", {
     className: "yz-link-url"
   }, u.website)), React.createElement("span", {
     className: "yz-link-cta"
-  }, "Open \u2197")))));
+  }, t('Open'), " \u2197")))));
 }
 function InfoItem({
   label,
@@ -5362,6 +5623,7 @@ function UpdateHistoryModal({
   onClose,
   onPickUniversity
 }) {
+  const t = useT();
   const modalRef = useModalFocus();
   const rows = universities.flatMap(u => (u.updates || []).map(e => ({
     entry: e,
@@ -5378,7 +5640,7 @@ function UpdateHistoryModal({
     },
     role: "dialog",
     "aria-modal": "true",
-    "aria-label": "Update History",
+    "aria-label": t('Update History'),
     tabIndex: -1,
     ref: modalRef
   }, React.createElement("div", {
@@ -5389,7 +5651,7 @@ function UpdateHistoryModal({
   }, React.createElement("button", {
     className: "modal-close-btn",
     onClick: onClose,
-    "aria-label": "Close"
+    "aria-label": t('Close')
   }, "\xD7"), React.createElement("h2", {
     style: {
       fontSize: 20,
@@ -5401,7 +5663,7 @@ function UpdateHistoryModal({
   }, React.createElement("span", {
     className: "modal-title-icon",
     "aria-hidden": "true"
-  }, React.createElement(IconClipboard, null)), "Update History")), React.createElement("div", {
+  }, React.createElement(IconClipboard, null)), t('Update History'))), React.createElement("div", {
     className: "modal-body",
     style: {
       maxHeight: '60vh',
@@ -5413,7 +5675,7 @@ function UpdateHistoryModal({
       color: 'var(--gray-500)',
       padding: 40
     }
-  }, "No update history available.") : React.createElement("table", {
+  }, t('No update history available.')) : React.createElement("table", {
     style: {
       width: '100%',
       borderCollapse: 'collapse',
@@ -5429,19 +5691,19 @@ function UpdateHistoryModal({
       padding: '12px 8px',
       width: 120
     }
-  }, "Date"), React.createElement("th", {
+  }, t('Date')), React.createElement("th", {
     style: {
       padding: '12px 8px'
     }
-  }, "University"), React.createElement("th", {
+  }, t('University')), React.createElement("th", {
     style: {
       padding: '12px 8px'
     }
-  }, "Country"), React.createElement("th", {
+  }, t('Country')), React.createElement("th", {
     style: {
       padding: '12px 8px'
     }
-  }, "Description"))), React.createElement("tbody", null, rows.map(({
+  }, t('Description')))), React.createElement("tbody", null, rows.map(({
     entry,
     u
   }, i) => React.createElement("tr", {
@@ -5452,7 +5714,9 @@ function UpdateHistoryModal({
     },
     role: "button",
     tabIndex: 0,
-    "aria-label": `Open ${u.name} details`,
+    "aria-label": t('Open {name} details', {
+      name: u.name
+    }),
     onClick: () => onPickUniversity(u),
     onKeyDown: e => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -5481,18 +5745,19 @@ function UpdateHistoryModal({
     style: {
       padding: '12px 8px'
     }
-  }, UF.describeEntry(entry))))))), React.createElement("div", {
+  }, UF.describeEntry(entry, t.v))))))), React.createElement("div", {
     className: "modal-footer"
   }, React.createElement("button", {
     className: "btn btn-secondary",
     onClick: onClose
-  }, "Close"))));
+  }, t('Close')))));
 }
 function SeasonalUpdateHistoryModal({
   programs,
   onClose,
   onPickProgram
 }) {
+  const t = useT();
   const modalRef = useModalFocus();
   const rows = (programs || []).flatMap(p => (p.updates || []).map(e => ({
     entry: e,
@@ -5509,7 +5774,7 @@ function SeasonalUpdateHistoryModal({
     },
     role: "dialog",
     "aria-modal": "true",
-    "aria-label": "Update History",
+    "aria-label": t('Update History'),
     tabIndex: -1,
     ref: modalRef
   }, React.createElement("div", {
@@ -5520,7 +5785,7 @@ function SeasonalUpdateHistoryModal({
   }, React.createElement("button", {
     className: "modal-close-btn",
     onClick: onClose,
-    "aria-label": "Close"
+    "aria-label": t('Close')
   }, "\xD7"), React.createElement("h2", {
     style: {
       fontSize: 20,
@@ -5532,7 +5797,7 @@ function SeasonalUpdateHistoryModal({
   }, React.createElement("span", {
     className: "modal-title-icon",
     "aria-hidden": "true"
-  }, React.createElement(IconClipboard, null)), "Update History")), React.createElement("div", {
+  }, React.createElement(IconClipboard, null)), t('Update History'))), React.createElement("div", {
     className: "modal-body",
     style: {
       maxHeight: '60vh',
@@ -5544,7 +5809,7 @@ function SeasonalUpdateHistoryModal({
       color: 'var(--gray-500)',
       padding: 40
     }
-  }, "No update history available.") : React.createElement("table", {
+  }, t('No update history available.')) : React.createElement("table", {
     style: {
       width: '100%',
       borderCollapse: 'collapse',
@@ -5560,15 +5825,15 @@ function SeasonalUpdateHistoryModal({
       padding: '12px 8px',
       width: 120
     }
-  }, "Date"), React.createElement("th", {
+  }, t('Date')), React.createElement("th", {
     style: {
       padding: '12px 8px'
     }
-  }, "Program"), React.createElement("th", {
+  }, t('Program')), React.createElement("th", {
     style: {
       padding: '12px 8px'
     }
-  }, "Description"))), React.createElement("tbody", null, rows.map(({
+  }, t('Description')))), React.createElement("tbody", null, rows.map(({
     entry,
     p
   }, i) => React.createElement("tr", {
@@ -5579,7 +5844,9 @@ function SeasonalUpdateHistoryModal({
     },
     role: "button",
     tabIndex: 0,
-    "aria-label": `Open ${p.university_name} details`,
+    "aria-label": t('Open {name} details', {
+      name: p.university_name
+    }),
     onClick: () => onPickProgram(p),
     onKeyDown: e => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -5609,7 +5876,7 @@ function SeasonalUpdateHistoryModal({
   }, React.createElement("button", {
     className: "btn btn-secondary",
     onClick: onClose
-  }, "Close"))));
+  }, t('Close')))));
 }
 const META_URL = IS_LOCAL_DEV ? '/data/meta.json' : `${DATA_RAW}/meta.json`;
 async function loadMeta() {
