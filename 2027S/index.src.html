@@ -3087,7 +3087,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         <div className="hero__inner">
                             <div className="hero__top">
                                 <p className="hero__eyebrow">
-                                    {IS_SEASONAL ? `Yonsei OIA · ${t('Seasonal Programs')}` : `${t('Exchange University Finder')} · ${SEMESTER.full}`}
+                                    {IS_SEASONAL ? `${t('Yonsei OIA')} · ${t('Seasonal Programs')}` : `${t('Exchange University Finder')} · ${SEMESTER.full}`}
                                 </p>
                                 {visits && (
                                     <div className="hero__counter" aria-label={t('Visitor count')}>
@@ -4752,14 +4752,14 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const [openAcc, setOpenAcc] = useState('steps'); // 'steps' | 'nom' | 'decisions' | null
             const toggle = (k) => setOpenAcc(prev => prev === k ? null : k);
             const uic = isUIC(u);              // (UIC Exclusive) 대학: 노미네이션을 OIA가 아닌 UIC가 진행
-            const ORG = uic ? 'UIC' : 'OIA';
+            const ORG = uic ? 'UIC' : t('OIA');
 
             if (!recruiting) return <ApplyNotRecruiting u={u} />;
 
             const orientationSub = `${orientation} · ${t('online')} (${TermLib.parseSemester(SEMESTER.code).season === 'spring' ? t('Spring intake: the November before departure') : t('Fall intake: the May before departure')})`;
 
             const STEPS = uic ? [
-                { n:1, who:'oia',  tag:'OIA · UIC', text:t('Review the OIA and UIC exchange program general information'),
+                { n:1, who:'oia',  tag:`${t('OIA')} · UIC`, text:t('Review the OIA and UIC exchange program general information'),
                   sub:t('You may also be invited to a UIC-exclusive exchange mingling event held at the beginning of the semester.'), subTag:`UIC · ${t('You')}`, subWho:'you' },
                 { n:2, who:'oia',  tag:'UIC',        text:t('UIC submits your nomination to the host university') },
                 { n:3, who:'host', tag:t('Host'),       text:t('Host university confirms the nomination') },
@@ -4771,10 +4771,10 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 { n:8, who:'you',  tag:t('You'),        text:t('Apply for your visa') },
                 { n:9, who:'you',  tag:t('You'),        text:t('Prepare for departure') },
             ] : [
-                { n:1, who:'oia',  tag:'OIA',        text:t('Review the OIA exchange program general information') },
-                { n:2, who:'oia',  tag:'OIA',        text:t('OIA submits your nomination to the host university') },
+                { n:1, who:'oia',  tag:t('OIA'),     text:t('Review the OIA exchange program general information') },
+                { n:2, who:'oia',  tag:t('OIA'),     text:t('OIA submits your nomination to the host university') },
                 { n:3, who:'host', tag:t('Host'),       text:t('Host university confirms the nomination') },
-                { n:4, who:'oia',  tag:`OIA · ${t('Host')}`, text:t('Host university and OIA send application instructions by email') },
+                { n:4, who:'oia',  tag:`${t('OIA')} · ${t('Host')}`, text:t('Host university and OIA send application instructions by email') },
                 { n:5, who:'you',  tag:t('You'),        text:t('You submit your application and required documents to the host') },
                 { n:6, who:'you',  tag:t('You'),        text:t('Attend the OIA online pre-departure orientation'),
                   sub:orientationSub },

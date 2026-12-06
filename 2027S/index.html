@@ -3124,7 +3124,7 @@ function App({
     className: "hero__top"
   }, React.createElement("p", {
     className: "hero__eyebrow"
-  }, IS_SEASONAL ? `Yonsei OIA · ${t('Seasonal Programs')}` : `${t('Exchange University Finder')} · ${SEMESTER.full}`), visits && React.createElement("div", {
+  }, IS_SEASONAL ? `${t('Yonsei OIA')} · ${t('Seasonal Programs')}` : `${t('Exchange University Finder')} · ${SEMESTER.full}`), visits && React.createElement("div", {
     className: "hero__counter",
     "aria-label": t('Visitor count')
   }, React.createElement("span", {
@@ -5285,7 +5285,7 @@ function ApplyPanel({
   const [openAcc, setOpenAcc] = useState('steps');
   const toggle = k => setOpenAcc(prev => prev === k ? null : k);
   const uic = isUIC(u);
-  const ORG = uic ? 'UIC' : 'OIA';
+  const ORG = uic ? 'UIC' : t('OIA');
   if (!recruiting) return React.createElement(ApplyNotRecruiting, {
     u: u
   });
@@ -5293,7 +5293,7 @@ function ApplyPanel({
   const STEPS = uic ? [{
     n: 1,
     who: 'oia',
-    tag: 'OIA · UIC',
+    tag: `${t('OIA')} · UIC`,
     text: t('Review the OIA and UIC exchange program general information'),
     sub: t('You may also be invited to a UIC-exclusive exchange mingling event held at the beginning of the semester.'),
     subTag: `UIC · ${t('You')}`,
@@ -5342,12 +5342,12 @@ function ApplyPanel({
   }] : [{
     n: 1,
     who: 'oia',
-    tag: 'OIA',
+    tag: t('OIA'),
     text: t('Review the OIA exchange program general information')
   }, {
     n: 2,
     who: 'oia',
-    tag: 'OIA',
+    tag: t('OIA'),
     text: t('OIA submits your nomination to the host university')
   }, {
     n: 3,
@@ -5357,7 +5357,7 @@ function ApplyPanel({
   }, {
     n: 4,
     who: 'oia',
-    tag: `OIA · ${t('Host')}`,
+    tag: `${t('OIA')} · ${t('Host')}`,
     text: t('Host university and OIA send application instructions by email')
   }, {
     n: 5,
