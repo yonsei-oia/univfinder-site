@@ -125,15 +125,19 @@
         return m ? m[1] : null;
     }
 
-    // -> { mode: 'current' | 'preview' | 'archived' | 'redirect', target? }
+    // -> { mode: 'current' | 'closed' | 'preview' | 'archived' | 'redirect', target? }
     // meta null (meta.json unreachable): 'current', and the caller picks the
     // term by the date rule, as before this feature.
+    // closed (마감): still the front term, but served from its frozen copy in
+    // archive/<term>/ (backoffice docs/specs/2026-12-10-term-closed-status-design.md).
     function pageMode(code, meta, hostname) {
         if (!meta || !meta.current_term) return { mode: 'current' };
         const current = meta.current_term;
         const toCurrent = { mode: 'redirect', target: current };
         if (!code) return toCurrent;
-        if (code === current) return { mode: 'current' };
+        if (code === current) {
+            return (meta.closed_terms || []).includes(code) ? { mode: 'closed' } : { mode: 'current' };
+        }
         if ((meta.upcoming_terms || []).includes(code)) {
             return PRODUCTION_HOSTS.includes(hostname) ? toCurrent : { mode: 'preview' };
         }

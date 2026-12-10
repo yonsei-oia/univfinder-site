@@ -18,11 +18,13 @@
     const fullName = (code) =>
         `${isSpring(code) ? 'Spring' : 'Fall'} ${2000 + parseInt(String(code).substring(0, 2), 10)}`;
 
-    // mode: 'current' | 'preview' | 'archived'; base: '/data' locally, the data repo's raw URL in production.
+    // mode: 'current' | 'closed' | 'preview' | 'archived'; base: '/data' locally, the data repo's raw URL in production.
+    // closed (마감) and archived both read the frozen copy in archive/<term>/.
     function dataUrls(mode, code, base) {
-        const dir = mode === 'archived' ? `${base}/archive/${code}` : base;
+        const frozen = mode === 'archived' || mode === 'closed';
+        const dir = frozen ? `${base}/archive/${code}` : base;
         const terms = isLegacy(code) ? null
-            : mode === 'archived' ? `${dir}/terms.json` : `${base}/terms/${code}.json`;
+            : frozen ? `${dir}/terms.json` : `${base}/terms/${code}.json`;
         return { master: `${dir}/universities-data.json`, updates: `${dir}/universities-updates.json`, terms };
     }
 

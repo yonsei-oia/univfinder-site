@@ -3108,7 +3108,14 @@ function App({
     term: SEMESTER.full
   }), ' ', React.createElement("a", {
     href: `/${boot.meta.current_term}/`
-  }, semesterCodeToFullName(boot.meta.current_term)), ".")), boot && boot.mode === 'preview' && React.createElement("div", {
+  }, semesterCodeToFullName(boot.meta.current_term)), ".")), boot && boot.mode === 'closed' && React.createElement("div", {
+    className: "term-banner",
+    role: "status"
+  }, React.createElement("div", {
+    className: "term-banner__inner"
+  }, t('Applications for {term} are closed. This page shows the information as it stood at closing.', {
+    term: SEMESTER.full
+  }))), boot && boot.mode === 'preview' && React.createElement("div", {
     className: "term-banner",
     role: "status"
   }, React.createElement("div", {

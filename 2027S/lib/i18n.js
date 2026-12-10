@@ -216,6 +216,7 @@
         'Related links': '관련 링크',
         'OIA Official Website': '국제처 공식 홈페이지',
         'Archived: {term} round (selection closed). For the current round, go to': '보관본: {term} 모집(선발 종료). 현재 모집은 여기로 가세요:',
+        'Applications for {term} are closed. This page shows the information as it stood at closing.': '{term} 선발은 마감되었습니다. 이 화면은 마감 시점의 정보입니다.',
         'Preview: {term} data is still being confirmed.': '미리보기: {term} 정보는 아직 확인 중입니다.',
         'Seasonal Programs': '계절학기 프로그램',
         'Exchange University Finder': '교환학생 파견대학 찾기',

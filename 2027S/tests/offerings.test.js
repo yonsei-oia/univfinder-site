@@ -133,3 +133,8 @@ test('exportStatus: Recruiting for a quota, otherwise the status label', () => {
     assert.strictEqual(OfferingsLib.exportStatus({ roundStatus: 'other_round', quota: null }, '27F'), 'Spring round only');
     assert.strictEqual(OfferingsLib.exportStatus({ springOneSemester: true, quota: 0 }, '27S'), 'Not recruiting this term');
 });
+
+test('closed urls read the archive exactly like archived', () => {
+    assert.deepStrictEqual(OfferingsLib.dataUrls('closed', '27S', 'B'), OfferingsLib.dataUrls('archived', '27S', 'B'));
+    assert.strictEqual(OfferingsLib.dataUrls('closed', '27F', 'B').terms, 'B/archive/27F/terms.json');
+});

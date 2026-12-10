@@ -113,3 +113,18 @@ test('redirectUrl keeps the deep-link hash and query', () => {
     assert.strictEqual(TermLib.redirectUrl('27F', '#/university-of-toronto', ''), '/27F/#/university-of-toronto');
     assert.strictEqual(TermLib.redirectUrl('27F', '', '?utm=x'), '/27F/?utm=x');
 });
+
+// Closed (마감): front term frozen to its archive (docs/specs/2026-12-10-term-closed-status-design.md)
+test('pageMode: the current term listed in closed_terms is closed, on every host', () => {
+    const closed = { current_term: '27S', closed_terms: ['27S'], upcoming_terms: ['27F'], archived_terms: ['26F'] };
+    assert.deepStrictEqual(TermLib.pageMode('27S', closed, 'oiaunivfinder.netlify.app'), { mode: 'closed' });
+    assert.deepStrictEqual(TermLib.pageMode('27S', closed, 'localhost'), { mode: 'closed' });
+    assert.deepStrictEqual(TermLib.pageMode(null, closed, 'oiaunivfinder.netlify.app'), { mode: 'redirect', target: '27S' });
+    assert.deepStrictEqual(TermLib.pageMode('27F', closed, 'localhost'), { mode: 'preview' });
+    assert.deepStrictEqual(TermLib.pageMode('26F', closed, 'localhost'), { mode: 'archived' });
+});
+
+test('pageMode: an old meta.json without closed_terms keeps the current mode', () => {
+    const old = { current_term: '27S', upcoming_terms: ['27F'], archived_terms: [] };
+    assert.deepStrictEqual(TermLib.pageMode('27S', old, 'oiaunivfinder.netlify.app'), { mode: 'current' });
+});
