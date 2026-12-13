@@ -149,3 +149,10 @@ test('termSwitcherOptions: current + archived, newest first, no upcoming', () =>
     assert.deepStrictEqual(O({}), []);
     assert.deepStrictEqual(O({ current_term: '27F', archived_terms: ['27F', 'bad'] }), [{ code: '27F', kind: 'current' }]);
 });
+
+// 리뷰: meta.json 칸이 배열이 아니어도 화면 전체가 깨지지 않는다.
+test('termSwitcherOptions: archived_terms가 배열이 아니면 현재 학기만', () => {
+    const O = (m) => JSON.parse(JSON.stringify(TermLib.termSwitcherOptions(m)));
+    assert.deepStrictEqual(O({ current_term: '27F', archived_terms: '27S' }), [{ code: '27F', kind: 'current' }]);
+    assert.deepStrictEqual(O({ current_term: '27F', archived_terms: null }), [{ code: '27F', kind: 'current' }]);
+});

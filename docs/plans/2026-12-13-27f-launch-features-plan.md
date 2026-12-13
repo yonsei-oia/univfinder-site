@@ -95,7 +95,7 @@
 - [ ] Step 4: `npm run build`, `node --test tests` PASS, `node ../tools/dev-server.cjs`로 로컬 확인: 미러 사본(meta 수정본 current 27F/archived 27S)에서 드롭다운 2개, 원본 meta에서 숨김. 320·768·1280px, EN/KO에서 머리글 겹침 없음.
 - [ ] Step 5: 커밋 `feat(site): 학기 드롭다운 — 현재·보관 학기 (선택지 1개면 숨김)`
 
-**12/14 배포 지점:** Task 1~4 뒤 대표 승인 → push → Netlify 배포 → 운영 확인(드롭다운 숨김 상태, Updated 배지 0개). 운영매뉴얼 6절에 확인 2줄 추가(백오피스 repo, 별도 승인).
+**12/14 배포 지점:** Task 1~4 뒤 대표 승인 → push → Netlify 배포 → 운영 확인(드롭다운 숨김 상태, `/27S/` 마감 화면 정상 — 6/15 이후 변경 배지가 보이는 것이 규칙대로다. 27F의 Updated 0·New 8은 학기 전환 사본으로 로컬에서 확인 완료). 운영매뉴얼 6절에 확인 2줄 추가(백오피스 repo, 별도 승인).
 
 ### Task 5: 직접 링크로 들어온 단독 상세 페이지 (12/16~17)
 

@@ -1479,14 +1479,20 @@
         var mo = Number(m[1]), da = Number(m[2]);
         return lang === 'ko' ? mo + '월 ' + da + '일' : MONTHS_EN[mo - 1] + ' ' + da;
       }
-      // since given (regular term): New/Updated = any record since the publish day, for the whole term.
-      // No since (seasonal): the old 60-day window.
+      // 'YYYY-MM-DD' moved by n days (UTC calendar math; no time-of-day involved).
+      function shiftDay(d, n) { var t = Date.parse(d + 'T00:00:00Z'); return isNaN(t) ? d : new Date(t + n * 86400000).toISOString().slice(0, 10); }
+      // since given (regular term): Updated = any change since the publish day, for the whole term.
+      // New = a school added from 60 days before the publish day (partners signed while the term was
+      // being prepared are new to students of this term), for the whole term.
+      // No since (seasonal): the old 60-day window for both.
       function deriveLabels(scholarship, entries, nowMs, since) {
         var labels = [];
         if (scholarship === 'Y') labels.push('Scholarship');
-        var es = since ? sinceEntries(entries, since, nowMs) : (entries || []).filter(function (e) { return withinDays(e.date, NEW_UPDATED_WINDOW_DAYS, nowMs); });
-        if (es.some(function (e) { return e.kind === 'added'; })) labels.push('New');
-        if (es.some(function (e) { return e.kind === 'changed'; })) labels.push('Updated');
+        var win = function (e) { return withinDays(e.date, NEW_UPDATED_WINDOW_DAYS, nowMs); };
+        var added = since ? sinceEntries(entries, shiftDay(since, -NEW_UPDATED_WINDOW_DAYS), nowMs) : (entries || []).filter(win);
+        var changed = since ? sinceEntries(entries, since, nowMs) : (entries || []).filter(win);
+        if (added.some(function (e) { return e.kind === 'added'; })) labels.push('New');
+        if (changed.some(function (e) { return e.kind === 'changed'; })) labels.push('Updated');
         return labels;
       }
       var LABEL_STYLES = {
@@ -3054,7 +3060,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
 
             // Term drop-down: current + archived terms from meta.json; hidden when there is only one
             // (or meta.json was not reachable). Picking one opens /<term>/; the language choice is kept.
-            const termOptions = TermLib.termSwitcherOptions(boot && boot.meta);
+            // Hidden on preview pages (an upcoming term is not among the options).
+            const termOptions = boot && boot.mode === 'preview' ? [] : TermLib.termSwitcherOptions(boot && boot.meta);
 
             // ============================== RENDER ===================================
             return (

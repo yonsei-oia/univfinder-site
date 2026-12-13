@@ -110,3 +110,13 @@ test('shortDate·sinceText: 카드 날짜 MM/DD, 상자 제목 날짜 EN/KO', ()
     assert.strictEqual(UF.sinceText('2026-06-15', 'ko'), '6월 15일');
     assert.strictEqual(UF.sinceText('', 'en'), '');
 });
+
+// 리뷰 I-2: 공개 직전(60일 안)에 새로 들어온 협정교는 새 학기에 처음 보이는 학교라 New를 단다.
+test('deriveLabels: added는 공개일 60일 전부터 세어 New (changed는 공개일부터)', () => {
+    const L = (entries) => Array.from(UF.deriveLabels('', entries, NOW, '2026-12-15'));
+    assert.deepStrictEqual(L([{ kind: 'added', date: '2026-12-11' }]), ['New']);
+    assert.deepStrictEqual(L([{ kind: 'added', date: '2026-10-16' }]), ['New']);
+    assert.deepStrictEqual(L([{ kind: 'added', date: '2026-10-15' }]), []);
+    assert.deepStrictEqual(L([{ kind: 'added', date: '2026-06-15' }]), []);
+    assert.deepStrictEqual(L([{ kind: 'changed', date: '2026-12-11' }]), []);
+});

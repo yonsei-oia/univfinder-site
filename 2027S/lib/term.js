@@ -123,7 +123,7 @@
     function termSwitcherOptions(meta) {
         if (!meta || !TERM_CODE.test(String(meta.current_term || ''))) return [];
         const cur = meta.current_term;
-        const arch = (meta.archived_terms || []).filter((c) => TERM_CODE.test(String(c)) && c !== cur);
+        const arch = (Array.isArray(meta.archived_terms) ? meta.archived_terms : []).filter((c) => TERM_CODE.test(String(c)) && c !== cur);
         arch.sort((a, b) => termOrderKey(b) - termOrderKey(a));
         return [{ code: cur, kind: 'current' }].concat(arch.map((c) => ({ code: c, kind: 'archived' })));
     }
