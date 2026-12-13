@@ -138,3 +138,14 @@ test('publishDate: 공개일은 6/15·12/15 전환 규칙에서 나온다', () =
     assert.strictEqual(TermLib.codeFromYmd(2026, 12, 15), '27F');
     assert.strictEqual(TermLib.codeFromYmd(2026, 6, 15), '27S');
 });
+
+test('termSwitcherOptions: current + archived, newest first, no upcoming', () => {
+    const O = (m) => JSON.parse(JSON.stringify(TermLib.termSwitcherOptions(m)));
+    assert.deepStrictEqual(O({ current_term: '27F', archived_terms: ['27S'], upcoming_terms: ['28S'] }),
+        [{ code: '27F', kind: 'current' }, { code: '27S', kind: 'archived' }]);
+    assert.deepStrictEqual(O({ current_term: '28S', archived_terms: ['26F', '27S', '27F'] }).map((o) => o.code), ['28S', '27F', '27S', '26F']);
+    assert.deepStrictEqual(O({ current_term: '27S', closed_terms: ['27S'], archived_terms: [] }), [{ code: '27S', kind: 'current' }]);
+    assert.deepStrictEqual(O(null), []);
+    assert.deepStrictEqual(O({}), []);
+    assert.deepStrictEqual(O({ current_term: '27F', archived_terms: ['27F', 'bad'] }), [{ code: '27F', kind: 'current' }]);
+});

@@ -111,6 +111,23 @@
         return y + (m[2] === 'F' ? '-12-15' : '-06-15');
     }
 
+    // Term drop-down (spec 2026-12-13 §2): the current term plus the archived ones,
+    // newest first. Upcoming terms are left out (not public on the live site).
+    // Fewer than two options -> the page hides the drop-down.
+    const TERM_CODE = /^(\d{2})(F|S|Su|W)$/;
+    const SEASON_ORDER = { S: 1, Su: 2, F: 3, W: 4 };
+    function termOrderKey(code) {
+        const m = String(code || '').match(TERM_CODE);
+        return m ? Number(m[1]) * 10 + SEASON_ORDER[m[2]] : -1;
+    }
+    function termSwitcherOptions(meta) {
+        if (!meta || !TERM_CODE.test(String(meta.current_term || ''))) return [];
+        const cur = meta.current_term;
+        const arch = (meta.archived_terms || []).filter((c) => TERM_CODE.test(String(c)) && c !== cur);
+        arch.sort((a, b) => termOrderKey(b) - termOrderKey(a));
+        return [{ code: cur, kind: 'current' }].concat(arch.map((c) => ({ code: c, kind: 'archived' })));
+    }
+
     // Same rule, anchored to Korea time regardless of the visitor's timezone.
     function codeForDate(date) {
         const s = new Intl.DateTimeFormat('en-CA', {
@@ -162,7 +179,7 @@
 
     const TermLib = { parseSemester, deadlineYear, orientationLabel,
                       activeDeadlineFields, formatDeadline, offersTerm, isRecruiting, isClosed,
-                      semesterOptions, codeFromYmd, codeForDate, publishDate,
+                      semesterOptions, codeFromYmd, codeForDate, publishDate, termSwitcherOptions,
                       PRODUCTION_HOSTS, codeFromPath, pageMode, redirectUrl };
 
     if (typeof module !== 'undefined' && module.exports) module.exports = TermLib;

@@ -203,6 +203,14 @@
         }
         .site-header__external svg { width: 11px; height: 11px; opacity: 0.7; }
 
+        /* Term drop-down (current + archived terms) — sits left of the language switch */
+        .term-switch {
+            flex: 0 1 auto; min-width: 0; max-width: 220px; margin-right: 8px;
+            padding: 7px 8px; font-size: 13px; font-family: inherit; line-height: 1.2;
+            color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
+        }
+        .term-switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+        @media (max-width: 480px) { .term-switch { flex: 1 1 auto; max-width: none; font-size: 12px; padding: 6px 4px; } }
         /* EN | 한국어 switch — the page's own words only; school data stays English */
         .lang-switch {
             display: inline-flex; flex: 0 0 auto;
@@ -1155,7 +1163,7 @@
 
 .yz-updated { margin:0 28px 4px; padding:12px 16px; background:#eef5fd; border-left:3px solid #1d6fd1; border-radius:6px; }
 .yz-updated-title { margin:0 0 6px; font-size:13px; font-weight:700; color:#1d6fd1; }
-.yz-updated-list { margin:0; padding:0; list-style:none; font-size:13px; line-height:1.5; color:#1f2937; }
+.yz-updated-list { margin:0; padding:0 4px 0 0; list-style:none; font-size:13px; line-height:1.5; color:#1f2937; max-height:9.5em; overflow-y:auto; overflow-wrap:anywhere; }
 .yz-updated-list li + li { margin-top:4px; }
 .yz-updated-date { display:inline-block; min-width:44px; font-variant-numeric:tabular-nums; font-weight:600; color:#1d6fd1; }
 @media (max-width: 600px) { .yz-updated { margin:0 16px 4px; } }
@@ -3061,6 +3069,7 @@ function App({
     ...prev,
     ...reset
   }));
+  const termOptions = TermLib.termSwitcherOptions(boot && boot.meta);
   return React.createElement(LangContext.Provider, {
     value: lang
   }, React.createElement("a", {
@@ -3113,7 +3122,24 @@ function App({
     strokeWidth: "1.5",
     strokeLinecap: "round",
     strokeLinejoin: "round"
-  }))), React.createElement("div", {
+  }))), termOptions.length > 1 && React.createElement("select", {
+    className: "term-switch",
+    "aria-label": t('Term'),
+    value: SEMESTER_CODE,
+    onChange: e => {
+      window.location.href = '/' + e.target.value + '/';
+    }
+  }, termOptions.map(o => React.createElement("option", {
+    key: o.code,
+    value: o.code
+  }, (() => {
+    const term = lang === 'ko' ? semesterCodeToKoreanName(o.code) : semesterCodeToFullName(o.code);
+    return o.kind === 'current' ? t('{term} (current)', {
+      term
+    }) : t('{term} (archived)', {
+      term
+    });
+  })()))), React.createElement("div", {
     className: "lang-switch",
     role: "group",
     "aria-label": "Language / \uC5B8\uC5B4"
