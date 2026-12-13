@@ -76,3 +76,29 @@ test('every word describeEntry can produce is listed for the Korean table', () =
     ['No minimum', 'Available', 'Not available', 'Yes', 'No', 'Added to the program'].forEach((w) => words.add(w));
     assert.deepStrictEqual([...words].filter((w) => !(w in I18nLib.KO)), []);
 });
+
+// 27F 공개 기능(20261213): 정규 학기는 학기 공개일(since) 이후 기록만 New/Updated, 기간 제한 없음(A안).
+const NOW = Date.parse('2027-05-01T03:00:00Z');
+test('deriveLabels: since가 있으면 공개일 이후 기록만, 60일 창 없이 학기 내내', () => {
+    const L = (entries) => Array.from(UF.deriveLabels('', entries, NOW, '2026-12-15'));
+    assert.deepStrictEqual(L([{ kind: 'changed', date: '2026-12-10' }]), []);
+    assert.deepStrictEqual(L([{ kind: 'changed', date: '2026-12-20' }]), ['Updated']);
+    assert.deepStrictEqual(L([{ kind: 'added', date: '2026-12-16' }]), ['New']);
+    assert.deepStrictEqual(L([{ kind: 'changed', date: '' }]), []);
+    assert.deepStrictEqual(L([{ kind: 'changed', date: 'soon' }]), []);
+    assert.deepStrictEqual(L([{ kind: 'changed', date: '2027-06-01' }]), [], '미래 날짜는 세지 않는다');
+    assert.deepStrictEqual(Array.from(UF.deriveLabels('Y', [], NOW, '2026-12-15')), ['Scholarship']);
+});
+test('deriveLabels: since 없이 부르면 예전 60일 규칙(계절학기)', () => {
+    assert.deepStrictEqual(Array.from(UF.deriveLabels('', [{ kind: 'changed', date: '2027-04-20' }], NOW)), ['Updated']);
+    assert.deepStrictEqual(Array.from(UF.deriveLabels('', [{ kind: 'changed', date: '2026-12-20' }], NOW)), []);
+});
+test('sinceEntries: 공개일 이상·오늘 이하·날짜 형식만, 최신순', () => {
+    const out = UF.sinceEntries([
+        { kind: 'changed', date: '2026-12-20', n: 1 }, { kind: 'changed', date: '2027-02-01', n: 2 },
+        { kind: 'changed', date: '2026-12-01', n: 3 }, { kind: 'changed', date: '', n: 4 }, { kind: 'changed', date: '2027-09-01', n: 5 },
+    ], '2026-12-15', NOW);
+    assert.deepStrictEqual(Array.from(out, (e) => e.n), [2, 1]);
+    assert.deepStrictEqual(Array.from(UF.sinceEntries(null, '2026-12-15', NOW)), []);
+    assert.deepStrictEqual(Array.from(UF.sinceEntries([{ kind: 'changed', date: '2026-12-20' }], null, NOW)), []);
+});

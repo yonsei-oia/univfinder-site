@@ -1445,12 +1445,25 @@
         if (isNaN(t)) return false;
         return (nowMs - t) <= days * 86400000 && t <= nowMs;
       }
-      function deriveLabels(scholarship, entries, nowMs) {
+      // Records dated from `since` (the term's publish day, YYYY-MM-DD) up to today (KST), newest first.
+      // Malformed or future dates are left out. No since -> nothing.
+      function kstToday(nowMs) { return new Date(nowMs + 9 * 3600000).toISOString().slice(0, 10); }
+      function sinceEntries(entries, since, nowMs) {
+        if (!since) return [];
+        var today = kstToday(nowMs);
+        return (entries || []).filter(function (e) {
+          var d = e && String(e.date || '');
+          return /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= since && d <= today;
+        }).sort(function (a, b) { return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); });
+      }
+      // since given (regular term): New/Updated = any record since the publish day, for the whole term.
+      // No since (seasonal): the old 60-day window.
+      function deriveLabels(scholarship, entries, nowMs, since) {
         var labels = [];
         if (scholarship === 'Y') labels.push('Scholarship');
-        var es = entries || [];
-        if (es.some(function (e) { return e.kind === 'added' && withinDays(e.date, NEW_UPDATED_WINDOW_DAYS, nowMs); })) labels.push('New');
-        if (es.some(function (e) { return e.kind === 'changed' && withinDays(e.date, NEW_UPDATED_WINDOW_DAYS, nowMs); })) labels.push('Updated');
+        var es = since ? sinceEntries(entries, since, nowMs) : (entries || []).filter(function (e) { return withinDays(e.date, NEW_UPDATED_WINDOW_DAYS, nowMs); });
+        if (es.some(function (e) { return e.kind === 'added'; })) labels.push('New');
+        if (es.some(function (e) { return e.kind === 'changed'; })) labels.push('Updated');
         return labels;
       }
       var LABEL_STYLES = {
@@ -1463,7 +1476,7 @@
       }
       root.UF = { NEW_UPDATED_WINDOW_DAYS: NEW_UPDATED_WINDOW_DAYS, FIELD_LABELS: FIELD_LABELS, VALUE_LABELS: VALUE_LABELS,
         valueFmt: valueFmt, formatChange: formatChange, describeEntry: describeEntry,
-        withinDays: withinDays, deriveLabels: deriveLabels, labelStyle: labelStyle };
+        withinDays: withinDays, deriveLabels: deriveLabels, sinceEntries: sinceEntries, labelStyle: labelStyle };
     })(typeof window !== 'undefined' ? window : globalThis);
     /* === UF-PURE-END === */
     </script>
@@ -2116,7 +2129,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 notes: row.notes || '',
                 transcriptInfo: row.transcript_info || '',
                 updates: updatesBySlug.get(row.slug) || [],
-                labels: UF.deriveLabels(row.scholarship || '', updatesBySlug.get(row.slug), Date.now()),
+                labels: UF.deriveLabels(row.scholarship || '', updatesBySlug.get(row.slug), Date.now(), TermLib.publishDate(SEMESTER_CODE)),
 
                 // From content sheet (학교별 상세 페이지) — null이면 detail view 새 섹션 자동 숨김
                 content,
