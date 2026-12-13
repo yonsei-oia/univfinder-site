@@ -100,11 +100,54 @@ test('Korean field names search their English terms', () => {
     assert.deepStrictEqual(RequirementsLib.keywordNeedles('법학'), { needles: ['law'], translated: true });
     assert.deepStrictEqual(RequirementsLib.keywordNeedles(' 경영 '), { needles: ['business', 'management'], translated: true });
     assert.deepStrictEqual(RequirementsLib.keywordNeedles('Law'), { needles: ['law'], translated: false });
-    assert.deepStrictEqual(RequirementsLib.keywordNeedles('고고학'), { needles: [], translated: false });
+    assert.deepStrictEqual(RequirementsLib.keywordNeedles('양자역학'), { needles: [], translated: false });
     assert.strictEqual(RequirementsLib.areaKeywordMatch(school({ restrictedAreas: 'Medicine' }), '의학'), 'restricted');
 });
 
 test('boolean keyword helper keeps its old meaning: the word appears somewhere', () => {
     assert.strictEqual(RequirementsLib.areaKeywordMatches(school({ majorRestriction: 'Open' }), 'law'), false);
     assert.strictEqual(RequirementsLib.areaKeywordMatches(school({ majorRestrictionNote: 'Law is closed.' }), 'law'), true);
+});
+
+// 20261213 전공 키워드 보강: 26F·27S 노미네이션 영문 전공명 기준.
+const N = (q) => RequirementsLib.keywordNeedles(q).needles;
+test('Korean department names: suffixes (학부/학과/공학/과학) are stripped', () => {
+    assert.deepStrictEqual(N('전기전자공학부'), ['electr']);
+    assert.deepStrictEqual(N('기계공학과'), ['mechanical']);
+    assert.deepStrictEqual(N('신소재공학'), ['material']);
+    assert.deepStrictEqual(N('컴퓨터과학과'), N('컴퓨터'));
+    assert.deepStrictEqual(N('경제학과'), ['econ']);
+    assert.deepStrictEqual(N('고고학'), ['archaeolog', 'archeolog']);
+});
+test('Korean compound names fall back to a known ending (국제경영 -> 경영)', () => {
+    assert.deepStrictEqual(N('국제경영'), N('경영'));
+    assert.deepStrictEqual(N('시각디자인'), N('디자인'));
+});
+test('Korean: several words are searched together', () => {
+    const n = N('경영 경제');
+    assert.ok(n.includes('business') && n.includes('econ'));
+});
+test('English long field names search their main words', () => {
+    const n = N('Political Science and Economics');
+    assert.ok(n.includes('politic') && n.includes('econ'));
+    assert.ok(!n.includes('science'));
+    assert.deepStrictEqual(N('Materials Science and Engineering').slice(1), ['material']);
+    assert.ok(N('Department of Electrical and Computer Engineering').includes('electr'));
+    assert.strictEqual(RequirementsLib.keywordNeedles('Political Science').translated, true);
+});
+test('English single words keep the old behaviour', () => {
+    assert.deepStrictEqual(RequirementsLib.keywordNeedles('Engineering'), { needles: ['engineering'], translated: false });
+    assert.deepStrictEqual(RequirementsLib.keywordNeedles('mba'), { needles: ['mba'], translated: false });
+});
+test('English field name finds a school that words it differently', () => {
+    assert.strictEqual(RequirementsLib.areaKeywordMatch(school({ availableAreas: 'Politics and International Relations' }), 'Political Science'), 'available');
+    assert.strictEqual(RequirementsLib.areaKeywordMatch(school({ restrictedAreas: 'Materials' }), 'Materials Science and Engineering'), 'restricted');
+});
+test('Korean: Yonsei department names that once went to the wrong field', () => {
+    assert.deepStrictEqual(N('사회환경시스템공학부'), ['civil', 'environment']);
+    assert.ok(N('의류환경학과').includes('fashion'));
+    assert.deepStrictEqual(N('스포츠응용산업학과'), ['sport']);
+    assert.deepStrictEqual(N('사학과'), ['history']);
+    assert.deepStrictEqual(N('의예과'), N('의학'));
+    assert.deepStrictEqual(N('양자공학'), []); // '공학' alone is not a field
 });
