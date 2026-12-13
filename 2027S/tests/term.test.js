@@ -128,3 +128,13 @@ test('pageMode: an old meta.json without closed_terms keeps the current mode', (
     const old = { current_term: '27S', upcoming_terms: ['27F'], archived_terms: [] };
     assert.deepStrictEqual(TermLib.pageMode('27S', old, 'oiaunivfinder.netlify.app'), { mode: 'current' });
 });
+
+test('publishDate: 공개일은 6/15·12/15 전환 규칙에서 나온다', () => {
+    assert.strictEqual(TermLib.publishDate('27F'), '2026-12-15');
+    assert.strictEqual(TermLib.publishDate('27S'), '2026-06-15');
+    assert.strictEqual(TermLib.publishDate('28S'), '2027-06-15');
+    assert.strictEqual(TermLib.publishDate('26Su'), null);
+    assert.strictEqual(TermLib.publishDate(''), null);
+    assert.strictEqual(TermLib.codeFromYmd(2026, 12, 15), '27F');
+    assert.strictEqual(TermLib.codeFromYmd(2026, 6, 15), '27S');
+});

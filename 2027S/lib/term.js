@@ -101,6 +101,16 @@
         return String(year % 100).padStart(2, '0') + season;
     }
 
+    // The day a regular term goes public on the site (same Jun 15 / Dec 15 flip):
+    //   YYF -> 20(YY-1)-12-15, YYS -> 20(YY-1)-06-15. Seasonal codes -> null.
+    // 'Updated' on a regular term counts only changes from this day on.
+    function publishDate(code) {
+        const m = String(code || '').match(/^(\d{2})(F|S)$/);
+        if (!m) return null;
+        const y = 2000 + Number(m[1]) - 1;
+        return y + (m[2] === 'F' ? '-12-15' : '-06-15');
+    }
+
     // Same rule, anchored to Korea time regardless of the visitor's timezone.
     function codeForDate(date) {
         const s = new Intl.DateTimeFormat('en-CA', {
@@ -152,7 +162,7 @@
 
     const TermLib = { parseSemester, deadlineYear, orientationLabel,
                       activeDeadlineFields, formatDeadline, offersTerm, isRecruiting, isClosed,
-                      semesterOptions, codeFromYmd, codeForDate,
+                      semesterOptions, codeFromYmd, codeForDate, publishDate,
                       PRODUCTION_HOSTS, codeFromPath, pageMode, redirectUrl };
 
     if (typeof module !== 'undefined' && module.exports) module.exports = TermLib;
