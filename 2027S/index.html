@@ -1153,6 +1153,12 @@
 .yz-cover-credit { position:absolute; right:14px; bottom:10px; font-size:10.5px;
     color:rgba(255,255,255,0.6); font-style:italic; }
 
+.yz-updated { margin:0 28px 4px; padding:12px 16px; background:#eef5fd; border-left:3px solid #1d6fd1; border-radius:6px; }
+.yz-updated-title { margin:0 0 6px; font-size:13px; font-weight:700; color:#1d6fd1; }
+.yz-updated-list { margin:0; padding:0; list-style:none; font-size:13px; line-height:1.5; color:#1f2937; }
+.yz-updated-list li + li { margin-top:4px; }
+.yz-updated-date { display:inline-block; min-width:44px; font-variant-numeric:tabular-nums; font-weight:600; color:#1d6fd1; }
+@media (max-width: 600px) { .yz-updated { margin:0 16px 4px; } }
 .yz-meta { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 32px; padding:16px 28px;
     background:var(--bg-soft); border-bottom:1px solid var(--line); margin:0; }
 .yz-meta > div { display:flex; flex-direction:column; }
@@ -1444,25 +1450,47 @@
         if (isNaN(t)) return false;
         return (nowMs - t) <= days * 86400000 && t <= nowMs;
       }
-      function deriveLabels(scholarship, entries, nowMs) {
+      // Records dated from `since` (the term's publish day, YYYY-MM-DD) up to today (KST), newest first.
+      // Malformed or future dates are left out. No since -> nothing.
+      function kstToday(nowMs) { return new Date(nowMs + 9 * 3600000).toISOString().slice(0, 10); }
+      function sinceEntries(entries, since, nowMs) {
+        if (!since) return [];
+        var today = kstToday(nowMs);
+        return (entries || []).filter(function (e) {
+          var d = e && String(e.date || '');
+          return /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= since && d <= today;
+        }).sort(function (a, b) { return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); });
+      }
+      // '2026-12-20' -> '12/20' (card badge, change list). '' for anything else.
+      function shortDate(d) { var m = String(d || '').match(/^\d{4}-(\d{2})-(\d{2})$/); return m ? m[1] + '/' + m[2] : ''; }
+      // Publish day for the box title: 'Dec 15' (en) / '12월 15일' (ko).
+      var MONTHS_EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      function sinceText(d, lang) {
+        var m = String(d || '').match(/^\d{4}-(\d{2})-(\d{2})$/); if (!m) return '';
+        var mo = Number(m[1]), da = Number(m[2]);
+        return lang === 'ko' ? mo + '월 ' + da + '일' : MONTHS_EN[mo - 1] + ' ' + da;
+      }
+      // since given (regular term): New/Updated = any record since the publish day, for the whole term.
+      // No since (seasonal): the old 60-day window.
+      function deriveLabels(scholarship, entries, nowMs, since) {
         var labels = [];
         if (scholarship === 'Y') labels.push('Scholarship');
-        var es = entries || [];
-        if (es.some(function (e) { return e.kind === 'added' && withinDays(e.date, NEW_UPDATED_WINDOW_DAYS, nowMs); })) labels.push('New');
-        if (es.some(function (e) { return e.kind === 'changed' && withinDays(e.date, NEW_UPDATED_WINDOW_DAYS, nowMs); })) labels.push('Updated');
+        var es = since ? sinceEntries(entries, since, nowMs) : (entries || []).filter(function (e) { return withinDays(e.date, NEW_UPDATED_WINDOW_DAYS, nowMs); });
+        if (es.some(function (e) { return e.kind === 'added'; })) labels.push('New');
+        if (es.some(function (e) { return e.kind === 'changed'; })) labels.push('Updated');
         return labels;
       }
       var LABEL_STYLES = {
         Scholarship: { bg: '#003876', color: '#ffffff', border: '1.5px solid transparent' },
         New:         { bg: '#dbe4f0', color: '#003876', border: '1.5px solid transparent' },
-        Updated:     { bg: 'transparent', color: '#003876', border: '1.5px solid #003876' },
+        Updated:     { bg: '#1d6fd1', color: '#ffffff', border: '1.5px solid transparent' },   // 27F: 공개 이후 변경은 파란 바탕
       };
       function labelStyle(label) {
         return LABEL_STYLES[label] || { bg: '#eef1f5', color: '#3a4654', border: '1.5px solid transparent' };
       }
       root.UF = { NEW_UPDATED_WINDOW_DAYS: NEW_UPDATED_WINDOW_DAYS, FIELD_LABELS: FIELD_LABELS, VALUE_LABELS: VALUE_LABELS,
         valueFmt: valueFmt, formatChange: formatChange, describeEntry: describeEntry,
-        withinDays: withinDays, deriveLabels: deriveLabels, labelStyle: labelStyle };
+        withinDays: withinDays, deriveLabels: deriveLabels, sinceEntries: sinceEntries, shortDate: shortDate, sinceText: sinceText, labelStyle: labelStyle };
     })(typeof window !== 'undefined' ? window : globalThis);
     /* === UF-PURE-END === */
     </script>
@@ -2179,7 +2207,7 @@ const mapMasterRow = (row, index, updatesBySlug, contentMap) => {
     notes: row.notes || '',
     transcriptInfo: row.transcript_info || '',
     updates: updatesBySlug.get(row.slug) || [],
-    labels: UF.deriveLabels(row.scholarship || '', updatesBySlug.get(row.slug), Date.now()),
+    labels: UF.deriveLabels(row.scholarship || '', updatesBySlug.get(row.slug), Date.now(), TermLib.publishDate(SEMESTER_CODE)),
     content
   };
 };
@@ -3745,7 +3773,8 @@ function Stat({
 }
 function LabelTag({
   label,
-  size
+  size,
+  date
 }) {
   const t = useT();
   const s = UF.labelStyle(label);
@@ -3756,7 +3785,34 @@ function LabelTag({
       color: s.color,
       border: s.border
     }
-  }, t.v(label));
+  }, date ? t('Updated {date}', {
+    date
+  }) : t.v(label));
+}
+function lastUpdatedShort(u) {
+  const es = UF.sinceEntries(u.updates, TermLib.publishDate(SEMESTER.code), Date.now()).filter(e => e.kind === 'changed');
+  return es.length ? UF.shortDate(es[0].date) : '';
+}
+function UpdatedSince({
+  u
+}) {
+  const t = useT();
+  const since = TermLib.publishDate(SEMESTER.code);
+  const es = UF.sinceEntries(u.updates, since, Date.now());
+  if (!es.length) return null;
+  return React.createElement("section", {
+    className: "yz-updated"
+  }, React.createElement("h3", {
+    className: "yz-updated-title"
+  }, t('Updated since {date}', {
+    date: UF.sinceText(since, t.lang)
+  })), React.createElement("ul", {
+    className: "yz-updated-list"
+  }, es.map((e, i) => React.createElement("li", {
+    key: i
+  }, React.createElement("span", {
+    className: "yz-updated-date"
+  }, UF.shortDate(e.date)), UF.describeEntry(e, t.v)))));
 }
 const KEYWORD_TAGS = {
   available: {
@@ -3796,7 +3852,8 @@ function UniversityCard({
     className: "card-labels"
   }, u.labels.map(l => React.createElement(LabelTag, {
     key: l,
-    label: l
+    label: l,
+    date: l === 'Updated' ? lastUpdatedShort(u) : ''
   })))), React.createElement("div", {
     className: "card-actions"
   }, React.createElement("button", {
@@ -4509,7 +4566,9 @@ function DetailModal({
     className: "yz-term-dur is-none"
   }, t('Not offered')))))), React.createElement("div", {
     className: "yz-meta-sub"
-  }, React.createElement("dt", null, t('System')), React.createElement("dd", null, t.v(u.academicSystem) || t('N/A')))), React.createElement("div", {
+  }, React.createElement("dt", null, t('System')), React.createElement("dd", null, t.v(u.academicSystem) || t('N/A')))), React.createElement(UpdatedSince, {
+    u: u
+  }), React.createElement("div", {
     className: "yz-nav"
   }, TABS.map(([key, label]) => React.createElement("button", {
     key: key,

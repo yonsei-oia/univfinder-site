@@ -102,3 +102,11 @@ test('sinceEntries: 공개일 이상·오늘 이하·날짜 형식만, 최신순
     assert.deepStrictEqual(Array.from(UF.sinceEntries(null, '2026-12-15', NOW)), []);
     assert.deepStrictEqual(Array.from(UF.sinceEntries([{ kind: 'changed', date: '2026-12-20' }], null, NOW)), []);
 });
+
+test('shortDate·sinceText: 카드 날짜 MM/DD, 상자 제목 날짜 EN/KO', () => {
+    assert.strictEqual(UF.shortDate('2026-12-20'), '12/20');
+    assert.strictEqual(UF.shortDate(''), '');
+    assert.strictEqual(UF.sinceText('2026-12-15', 'en'), 'Dec 15');
+    assert.strictEqual(UF.sinceText('2026-06-15', 'ko'), '6월 15일');
+    assert.strictEqual(UF.sinceText('', 'en'), '');
+});
