@@ -403,6 +403,13 @@
         .toefl-scale { flex-basis: 100%; }
         .input-field.input-field--band { min-width: 120px; }
         .keyword-caveat { font-size: 12px; color: var(--gray-700); margin: 4px 0 0; }
+        /* Field-search notice: amber (caution), unlike the blue Updated box. Reuses the .yz-warn palette. */
+        .keyword-notice { margin: 8px 0 0; padding: 10px 12px; background: #fff8f0; border: 1px solid #f0dcc0;
+            border-left: 3px solid #c98a1b; border-radius: 8px; font-size: 12.5px; line-height: 1.55; color: #6e5520; }
+        .keyword-notice p { margin: 0; }
+        .keyword-notice p + p { margin-top: 4px; }
+        .keyword-notice__title { font-size: 13px; font-weight: 800; color: #8a5a00; }
+        .keyword-notice p strong { font-size: inherit; font-weight: 700; color: #5c4210; } /* not the big .result-count number */
         .keyword-more { margin: 6px 0 0; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
             color: var(--yonsei-blue, #003976); background: #fff; border: 1px solid var(--gray-300, #d1d5db); border-radius: 6px; }
         .keyword-more[aria-pressed="true"] { background: var(--gray-100, #f3f4f6); }
@@ -3663,9 +3670,12 @@ function App({
     terms: keywordInfo.needles.join(', ')
   })), !keywordInfo.needles.length && React.createElement("p", {
     className: "keyword-caveat"
-  }, t('No English field name found for this word. Try an English term (e.g., law, business).')), React.createElement("p", {
-    className: "keyword-caveat"
-  }, t('Schools listing the field come first. "Mentioned in restrictions" means the field may be closed or limited; open the school to check.')), openUnlistedCount > 0 && React.createElement("button", {
+  }, t('No English field name found for this word. Try an English term (e.g., law, business).')), React.createElement("div", {
+    className: "keyword-notice",
+    role: "note"
+  }, React.createElement("p", {
+    className: "keyword-notice__title"
+  }, t('Search results are for reference only')), React.createElement("p", null, t('Field search is a convenience tool that matches your keyword against the text we have. OIA does not determine individual students\' eligibility or recommend universities.')), React.createElement("p", null, t('Schools listing the field come first. "Mentioned in restrictions" means the field may be closed or limited; open the school to check.')), React.createElement("p", null, t('Host university policies may change at any time.'), " ", React.createElement("strong", null, t("Researching your preferred universities is solely the applicant's responsibility.")))), openUnlistedCount > 0 && React.createElement("button", {
     type: "button",
     className: "keyword-more",
     "aria-pressed": showOpenUnlisted,
@@ -3674,9 +3684,7 @@ function App({
     n: openUnlistedCount
   }) : t('Also show {n} schools open to all majors that do not list this field', {
     n: openUnlistedCount
-  })), React.createElement("p", {
-    className: "keyword-caveat"
-  }, t('Keyword search only checks the text we have; confirm with the host university.')))), React.createElement("div", {
+  })))), React.createElement("div", {
     className: "action-buttons"
   }, React.createElement("select", {
     className: "sort-select",

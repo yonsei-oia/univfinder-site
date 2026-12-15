@@ -297,8 +297,12 @@
             '해당 분야를 가능 분야로 밝힌 학교가 먼저 나옵니다. "제한 내용에 언급"은 그 분야가 닫혀 있거나 일부 제한될 수 있다는 뜻이니, 학교를 열어 확인하세요.',
         'Hide the {n} schools open to all majors that do not list this field': '분야 목록이 없는 전 전공 개방 학교 {n}곳 숨기기',
         'Also show {n} schools open to all majors that do not list this field': '분야 목록이 없는 전 전공 개방 학교 {n}곳도 보기',
-        'Keyword search only checks the text we have; confirm with the host university.':
-            '검색어는 안내된 문구를 기반으로만 찾습니다. 최종 확인은 반드시 파견교의 실제 안내를 참고하세요.',
+        'Search results are for reference only': '검색 결과는 참고용입니다',
+        'Field search is a convenience tool that matches your keyword against the text we have. OIA does not determine individual students\' eligibility or recommend universities.':
+            '분야 검색은 안내된 문구에서 검색어를 찾아 주는 편의 기능이며, 국제처는 개별 학생의 지원 가능 여부를 판정하거나 학교를 추천하지 않습니다.',
+        'Host university policies may change at any time.': '파견교의 지침은 언제든 바뀔 수 있습니다.',
+        "Researching your preferred universities is solely the applicant's responsibility.":
+            '희망 파견교에 관한 정보 확인은 전적으로 지원자 본인의 책임입니다.',
         'Sort universities': '대학 정렬',
         'Quota (High to Low)': '모집 인원 많은 순',
         'Quota (Low to High)': '모집 인원 적은 순',
