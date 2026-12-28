@@ -342,6 +342,8 @@
         }
         .seasonal-badge--esp { background: var(--brand-soft); color: var(--brand); }
         .seasonal-badge--vsp { background: var(--brand); color: #fff; }
+        /* Recruitment round (Round 1 / Round 2) — neutral grey so it never reads as ESP/VSP. */
+        .seasonal-badge--round { background: var(--bg-soft); color: var(--ink-muted); box-shadow: inset 0 0 0 1px var(--line-strong); }
 
         /* Term banner (archived / preview path) */
         .term-banner {
@@ -3875,15 +3877,19 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             // ESP/VSP type filter — '' = all (mirrors the regular Student Type
             // toggle: single-select, click the active one again to clear).
             const [typeFilter, setTypeFilter] = useState('');
+            // Recruitment round filter — '' = all. Only seasons that recruit in two
+            // rounds (Summer) carry a round; the group is hidden for the others.
+            const [roundFilter, setRoundFilter] = useState('');
             const filtered = useMemo(() => {
                 const q = searchNorm(search.trim());
                 return programs.filter(p => {
                     const matchesSearch = !q ||
                         searchNorm(`${p.university_name} ${p.program_name} ${p.country}`).includes(q);
                     const matchesType = !typeFilter || SeasonalLib.seasonalTypeOf(p) === typeFilter;
-                    return matchesSearch && matchesType;
+                    const matchesRound = !roundFilter || SeasonalLib.seasonalRoundOf(p) === roundFilter;
+                    return matchesSearch && matchesType && matchesRound;
                 });
-            }, [programs, search, typeFilter]);
+            }, [programs, search, typeFilter, roundFilter]);
 
             // Spec §7: while a season is being prepared (config.is_live === false,
             // explicitly, not the {} default during initial load), show a coming-soon
@@ -3928,6 +3934,20 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                 ))}
                             </div>
                         </div>
+                        {SeasonalLib.seasonalHasRounds(programs) && (
+                            <div className="filter-section">
+                                <span className="filter-label" id="fl-seasonal-round">{t('Recruitment Round')}</span>
+                                <div className="filter-group" role="group" aria-labelledby="fl-seasonal-round">
+                                    {['1', '2'].map(r => (
+                                        <button key={r}
+                                            className={`filter-btn ${roundFilter === r ? 'active' : ''}`}
+                                            onClick={() => setRoundFilter(prev => prev === r ? '' : r)}>
+                                            {t.v(SeasonalLib.seasonalRoundLabel({ recruit_round: r }))}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     <div className="action-bar">
@@ -3974,6 +3994,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
         function SeasonalCard({ p, onOpenDetail }) {
             const t = useT();
             const typeLabel = SeasonalLib.programTypeLabel(p.program_type);
+            const roundLabel = SeasonalLib.seasonalRoundLabel(p);
             return (
                 <div className="university-card">
                     <div className="card-header">
@@ -3984,6 +4005,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                     title={t.v(typeLabel.full)}>
                                     {typeLabel.short}
                                 </span>
+                                {roundLabel && <span className="seasonal-badge seasonal-badge--round">{t.v(roundLabel)}</span>}
                             </div>
                             <div style={{fontSize: 13, fontWeight: 500, color: 'var(--ink-muted)', marginTop: 2}}>
                                 {p.program_name}
@@ -4234,6 +4256,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const t = useT();
             const modalRef = useModalFocus();
             const typeLabel = SeasonalLib.programTypeLabel(p.program_type);
+            const roundLabel = SeasonalLib.seasonalRoundLabel(p);
             const cover = p.cover_image_url;
             const isLogo = !!cover && p.cover_image_kind === 'logo';
             const scholarship = SeasonalLib.scholarshipLines(p);
@@ -4252,7 +4275,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                             {isLogo && <img className="yz-cover-logo" src={cover} alt="" />}
                             <button className="modal-close-btn" onClick={onClose} aria-label={t('Close')}>×</button>
                             <div className="yz-cover-inner">
-                                <p className="yz-cover-eyebrow">{t.v(p.continent)} · {p.country} · {typeLabel.short}</p>
+                                <p className="yz-cover-eyebrow">{t.v(p.continent)} · {p.country} · {typeLabel.short}{roundLabel ? ` · ${t.v(roundLabel)}` : ''}</p>
                                 <h2 className="yz-cover-title">{p.university_name}</h2>
                             </div>
                             {p.cover_image_credit && <div className="yz-cover-credit">{p.cover_image_credit}</div>}

@@ -83,6 +83,8 @@
         'Scholarship', 'New', 'Updated',
         'OIA Program Info', 'Application Guide', 'Short-term Testimonial',
         'Visiting (VSP) — tuition applies', 'Exchange (ESP) — no tuition',
+        // lib/seasonal.js seasonalRoundLabel (recruitment round badge and filter)
+        'Round 1', 'Round 2',
         // Update History (UF-PURE FIELD_LABELS / VALUE_LABELS / valueFmt)
         'Quota', 'Quota unit', 'Recruiting status', 'Open to Undergraduate', 'Open to Graduate',
         'GPA Required', 'TOEFL iBT', 'TOEFL subscores', 'Language level', 'Language requirement',
@@ -155,6 +157,8 @@
         'Short-term Testimonial': '단기파견 경험보고서',
         'Visiting (VSP) — tuition applies': '방문학생(VSP) — 파견대학 등록금 있음',
         'Exchange (ESP) — no tuition': '교환학생(ESP) — 파견대학 등록금 없음',
+        'Round 1': '1차',
+        'Round 2': '2차',
         'Quota': '모집 인원',
         'Quota unit': '모집 인원 단위',
         'Recruiting status': '모집 상태',
@@ -339,6 +343,7 @@
         'Type university or program name…': '대학명 또는 프로그램명(영문)으로 검색…',
         'Search seasonal programs by university or program name': '대학명 또는 프로그램명으로 계절학기 프로그램 검색',
         'Program Type': '프로그램 유형',
+        'Recruitment Round': '모집 구분',
         'No programs match your search. Try a different keyword.': '검색 결과가 없습니다. 다른 검색어로 찾아보세요.',
         'Application Deadline': '지원 마감',
 
