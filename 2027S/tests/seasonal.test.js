@@ -53,4 +53,26 @@ assert.strictEqual(S.seasonalTypeOf({ program_type: 'vsp' }), 'VSP');
 assert.strictEqual(S.seasonalTypeOf({ program_type: 'ESP' }), 'ESP');
 assert.strictEqual(S.seasonalTypeOf({}), 'ESP');
 
+// seasonalRoundOf / seasonalRoundLabel / seasonalHasRounds — 여름학기처럼 1차·2차로 나눠 뽑는 계절만 값이 있다
+assert.strictEqual(S.seasonalRoundOf({ recruit_round: '1' }), '1');
+assert.strictEqual(S.seasonalRoundOf({ recruit_round: '2' }), '2');
+assert.strictEqual(S.seasonalRoundOf({ recruit_round: 2 }), '2');
+assert.strictEqual(S.seasonalRoundOf({ recruit_round: '3' }), '');
+assert.strictEqual(S.seasonalRoundOf({ recruit_round: null }), '');
+assert.strictEqual(S.seasonalRoundOf({}), '');
+assert.strictEqual(S.seasonalRoundOf(null), '');
+assert.strictEqual(S.seasonalRoundLabel({ recruit_round: '1' }), 'Round 1');
+assert.strictEqual(S.seasonalRoundLabel({ recruit_round: '2' }), 'Round 2');
+assert.strictEqual(S.seasonalRoundLabel({}), '');
+assert.strictEqual(S.seasonalHasRounds([{}, { recruit_round: '2' }]), true);
+assert.strictEqual(S.seasonalHasRounds([{}, { recruit_round: '' }]), false);
+assert.strictEqual(S.seasonalHasRounds([]), false);
+assert.strictEqual(S.seasonalHasRounds(null), false);
+assert.strictEqual(S.seasonalFieldLabel('recruit_round'), 'Recruitment round');
+assert.strictEqual(S.seasonalFieldLabel('round2_quota'), 'Round 2 additional seats');
+// 변경 이력: 구분은 숫자 그대로가 아니라 Round 1 / Round 2 로 읽힌다
+assert.deepStrictEqual(
+    S.seasonalDescribeEntry({ kind: 'changed', changes: [{ field: 'recruit_round', from: '1', to: '2' }, { field: 'round2_quota', from: null, to: 2 }] }),
+    ['Recruitment round: Round 1 → Round 2', 'Round 2 additional seats: — → 2']);
+
 console.log('seasonal.test.js: all passed');

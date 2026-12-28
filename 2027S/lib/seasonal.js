@@ -33,6 +33,7 @@
 
     var _SEASONAL_FIELD_LABELS = {
         quota: 'Quota', quota_unit: 'Quota unit',
+        recruit_round: 'Recruitment round', round2_quota: 'Round 2 additional seats',
         application_deadline: 'Application deadline', nomination_deadline: 'Nomination deadline',
         program_dates: 'Program dates', program_type: 'Program type',
         summer_open: 'Summer availability', winter_open: 'Winter availability',
@@ -52,11 +53,26 @@
     function seasonalTypeOf(program) {
         return String(program && program.program_type).toUpperCase() === 'VSP' ? 'VSP' : 'ESP';
     }
+    // Recruitment round. Only seasons that recruit in two rounds (e.g. Summer)
+    // carry recruit_round '1' / '2'; every other program returns ''.
+    function seasonalRoundOf(program) {
+        var r = String(program && program.recruit_round);
+        return (r === '1' || r === '2') ? r : '';
+    }
+    function seasonalRoundLabel(program) {
+        var r = seasonalRoundOf(program);
+        return r ? 'Round ' + r : '';
+    }
+    // True when at least one program has a round, i.e. the season recruits in rounds.
+    function seasonalHasRounds(programs) {
+        return (programs || []).some(function (p) { return seasonalRoundOf(p) !== ''; });
+    }
     function _seasonalValueFmt(field, v) {
         if (v === null || v === undefined || v === '') return '—';
         if (v === true) return 'Yes';
         if (v === false) return 'No';
         if (field === 'scholarship_settlement' && typeof v === 'number') return formatWon(v);
+        if (field === 'recruit_round') return seasonalRoundLabel({ recruit_round: v }) || String(v);
         return String(v);
     }
     // One update-history entry -> array of human-readable change lines.
@@ -72,7 +88,8 @@
     }
 
     var SeasonalLib = { isSeasonalPath, programTypeLabel, formatWon, scholarshipLines,
-                        seasonalFieldLabel, seasonalDescribeEntry, seasonalTypeOf };
+                        seasonalFieldLabel, seasonalDescribeEntry, seasonalTypeOf,
+                        seasonalRoundOf, seasonalRoundLabel, seasonalHasRounds };
     if (typeof module !== 'undefined' && module.exports) module.exports = SeasonalLib;
     global.SeasonalLib = SeasonalLib;
 })(typeof window !== 'undefined' ? window : globalThis);
