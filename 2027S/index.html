@@ -1568,7 +1568,9 @@ document.title = 'Exchange University Finder | Yonsei OIA';
 const IS_LOCAL_DEV = ['localhost', '127.0.0.1', ''].includes(window.location.hostname);
 const DATA_RAW = 'https://raw.githubusercontent.com/yonsei-oia/univfinder-data/main';
 const IS_SEASONAL = SeasonalLib.isSeasonalPath(window.location.pathname);
-const SEASONAL_URL = IS_LOCAL_DEV ? '/data/seasonal-data.json' : `${DATA_RAW}/seasonal-data.json`;
+const SEASON_PATH_CODE = IS_SEASONAL ? SeasonalLib.seasonCodeFromPath(window.location.pathname) : null;
+const SEASONAL_BASE = IS_LOCAL_DEV ? '/data' : DATA_RAW;
+const SEASONAL_URL = `${SEASONAL_BASE}/${SeasonalLib.seasonDataPath(null)}`;
 const SEASONAL_UPDATES_URL = IS_LOCAL_DEV ? '/data/seasonal-updates.json' : `${DATA_RAW}/seasonal-updates.json`;
 const VISIT_COUNTER_URL = 'https://script.google.com/macros/s/AKfycbxWz4Emr0bL8PhlmmV_aPz3w-IArLBMFEjJpZdM1gLXa3K1TUQI-dVQTW2INeH6GqHuHQ/exec';
 const _OIA_PROGRAM_INFO = {
@@ -2583,6 +2585,8 @@ function App({
   }, [lang]);
   const [programs, setPrograms] = useState([]);
   const [seasonalConfig, setSeasonalConfig] = useState({});
+  const [seasonOptions, setSeasonOptions] = useState([]);
+  const [seasonArchive, setSeasonArchive] = useState(null);
   const [selectedProgram, setSelectedProgram] = useState(null);
   const [programSearch, setProgramSearch] = useState('');
   const [filters, setFilters] = useState(() => {
@@ -2699,15 +2703,35 @@ function App({
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
+    let leaving = false;
+    const toCurrentSeason = () => {
+      leaving = true;
+      window.location.replace('/seasonal/' + window.location.search + window.location.hash);
+    };
     try {
       if (IS_SEASONAL) {
-        const sj = await fetchJson(SEASONAL_URL);
+        const live = await fetchJson(SEASONAL_URL);
+        const seasonMode = SeasonalLib.seasonPageMode(SEASON_PATH_CODE, live);
+        if (seasonMode.mode === 'redirect') {
+          toCurrentSeason();
+          return;
+        }
+        let sj = live;
         let updatesFeed = [];
-        try {
-          const uj = await fetchJson(SEASONAL_UPDATES_URL);
-          updatesFeed = Array.isArray(uj.updates) ? uj.updates : [];
-        } catch (_) {
-          updatesFeed = [];
+        if (seasonMode.mode === 'archived') {
+          try {
+            sj = await fetchJson(`${SEASONAL_BASE}/${SeasonalLib.seasonDataPath(seasonMode.code)}`);
+          } catch (_) {
+            toCurrentSeason();
+            return;
+          }
+        } else {
+          try {
+            const uj = await fetchJson(SEASONAL_UPDATES_URL);
+            updatesFeed = Array.isArray(uj.updates) ? uj.updates : [];
+          } catch (_) {
+            updatesFeed = [];
+          }
         }
         const upBySlug = new Map();
         for (const e of updatesFeed) {
@@ -2722,6 +2746,8 @@ function App({
         }));
         setSeasonalConfig(sj.config || {});
         setPrograms(progs);
+        setSeasonOptions(SeasonalLib.seasonSwitcherOptions(live));
+        setSeasonArchive(seasonMode.mode === 'archived' ? seasonMode : null);
         return;
       }
       const {
@@ -2736,7 +2762,7 @@ function App({
     } catch (e) {
       setError(e.message || String(e));
     } finally {
-      setLoading(false);
+      if (!leaving) setLoading(false);
     }
   }, []);
   useEffect(() => {
@@ -3154,7 +3180,22 @@ function App({
     }) : t('{term} (archived)', {
       term
     });
-  })()))), React.createElement("div", {
+  })()))), IS_SEASONAL && seasonOptions.length > 1 && React.createElement("select", {
+    className: "term-switch",
+    "aria-label": t('Season'),
+    value: seasonArchive ? seasonArchive.code : seasonOptions[0].code,
+    onChange: e => {
+      const o = seasonOptions.find(x => x.code === e.target.value);
+      if (o) window.location.href = SeasonalLib.seasonHref(o);
+    }
+  }, seasonOptions.map(o => React.createElement("option", {
+    key: o.code,
+    value: o.code
+  }, o.kind === 'current' ? t('{term} (current)', {
+    term: o.label
+  }) : t('{term} (archived)', {
+    term: o.label
+  })))), React.createElement("div", {
     className: "lang-switch",
     role: "group",
     "aria-label": "Language / \uC5B8\uC5B4"
@@ -3177,7 +3218,16 @@ function App({
     term: SEMESTER.full
   }), ' ', React.createElement("a", {
     href: `/${boot.meta.current_term}/`
-  }, semesterCodeToFullName(boot.meta.current_term)), ".")), boot && boot.mode === 'closed' && React.createElement("div", {
+  }, semesterCodeToFullName(boot.meta.current_term)), ".")), IS_SEASONAL && seasonArchive && seasonOptions.length > 0 && React.createElement("div", {
+    className: "term-banner",
+    role: "status"
+  }, React.createElement("div", {
+    className: "term-banner__inner"
+  }, t('Archived: {term} programs (applications closed). For the current season, go to', {
+    term: seasonArchive.label
+  }), ' ', React.createElement("a", {
+    href: "/seasonal/"
+  }, seasonOptions[0].label), ".")), boot && boot.mode === 'closed' && React.createElement("div", {
     className: "term-banner",
     role: "status"
   }, React.createElement("div", {

@@ -1587,9 +1587,10 @@
 
         // 계절학기 모드 — /seasonal/ 경로에서만 계절 데이터 로드. 정규 초기 로딩 무영향.
         const IS_SEASONAL = SeasonalLib.isSeasonalPath(window.location.pathname);
-        const SEASONAL_URL = IS_LOCAL_DEV
-            ? '/data/seasonal-data.json'
-            : `${DATA_RAW}/seasonal-data.json`;
+        // 지난 계절은 /seasonal/<코드>/ — 목록은 지금 자료의 archived_seasons, 자료는 archive/<코드>/ 에 있다.
+        const SEASON_PATH_CODE = IS_SEASONAL ? SeasonalLib.seasonCodeFromPath(window.location.pathname) : null;
+        const SEASONAL_BASE = IS_LOCAL_DEV ? '/data' : DATA_RAW;
+        const SEASONAL_URL = `${SEASONAL_BASE}/${SeasonalLib.seasonDataPath(null)}`;
         const SEASONAL_UPDATES_URL = IS_LOCAL_DEV
             ? '/data/seasonal-updates.json'
             : `${DATA_RAW}/seasonal-updates.json`;
@@ -2515,6 +2516,9 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             // ---- seasonal (summer/winter) mode — /seasonal/ path only ---------------
             const [programs, setPrograms] = useState([]);
             const [seasonalConfig, setSeasonalConfig] = useState({});
+            // Season drop-down options (current + past) and, on /seasonal/<code>/, the past season shown.
+            const [seasonOptions, setSeasonOptions] = useState([]);
+            const [seasonArchive, setSeasonArchive] = useState(null);
             const [selectedProgram, setSelectedProgram] = useState(null);
             const [programSearch, setProgramSearch] = useState('');
 
@@ -2631,19 +2635,39 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
             const loadData = useCallback(async () => {
                 setLoading(true);
                 setError(null);
+                // Set when the page is leaving for /seasonal/ — keeps the loading state
+                // instead of flashing an empty list on the way out.
+                let leaving = false;
+                const toCurrentSeason = () => {
+                    leaving = true;
+                    window.location.replace('/seasonal/' + window.location.search + window.location.hash);
+                };
                 try {
                     if (IS_SEASONAL) {
                         // Seasonal path — fetch seasonal-data.json instead of the
                         // regular Notion-pipeline JSONs. Returns early so the
                         // regular fetch below is never reached in this mode.
-                        const sj = await fetchJson(SEASONAL_URL);
-                        // Update-history feed: absence/failure degrades to no
-                        // labels + no modal; the program list stays intact.
+                        // The live file always comes first: it names the current
+                        // season and lists the past ones.
+                        const live = await fetchJson(SEASONAL_URL);
+                        const seasonMode = SeasonalLib.seasonPageMode(SEASON_PATH_CODE, live);
+                        if (seasonMode.mode === 'redirect') { toCurrentSeason(); return; }
+                        let sj = live;
                         let updatesFeed = [];
-                        try {
-                            const uj = await fetchJson(SEASONAL_UPDATES_URL);
-                            updatesFeed = Array.isArray(uj.updates) ? uj.updates : [];
-                        } catch (_) { updatesFeed = []; }
+                        if (seasonMode.mode === 'archived') {
+                            // A past season: its frozen copy. No update feed — that
+                            // one belongs to the current season.
+                            try {
+                                sj = await fetchJson(`${SEASONAL_BASE}/${SeasonalLib.seasonDataPath(seasonMode.code)}`);
+                            } catch (_) { toCurrentSeason(); return; }
+                        } else {
+                            // Update-history feed: absence/failure degrades to no
+                            // labels + no modal; the program list stays intact.
+                            try {
+                                const uj = await fetchJson(SEASONAL_UPDATES_URL);
+                                updatesFeed = Array.isArray(uj.updates) ? uj.updates : [];
+                            } catch (_) { updatesFeed = []; }
+                        }
                         const upBySlug = new Map();
                         for (const e of updatesFeed) {
                             if (!upBySlug.has(e.slug)) upBySlug.set(e.slug, []);
@@ -2657,6 +2681,8 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                         }));
                         setSeasonalConfig(sj.config || {});
                         setPrograms(progs);
+                        setSeasonOptions(SeasonalLib.seasonSwitcherOptions(live));
+                        setSeasonArchive(seasonMode.mode === 'archived' ? seasonMode : null);
                         return;
                     }
                     const { masterRows, updates, contentMap, offerings, mock } = await loadAllData(boot);
@@ -2666,7 +2692,7 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                 } catch (e) {
                     setError(e.message || String(e));
                 } finally {
-                    setLoading(false);
+                    if (!leaving) setLoading(false);
                 }
             }, []);
 
@@ -3128,6 +3154,21 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                     ))}
                                 </select>
                             )}
+                            {/* Season drop-down (seasonal page): current + past seasons; hidden when there is only one */}
+                            {IS_SEASONAL && seasonOptions.length > 1 && (
+                                <select className="term-switch" aria-label={t('Season')}
+                                    value={seasonArchive ? seasonArchive.code : seasonOptions[0].code}
+                                    onChange={(e) => {
+                                        const o = seasonOptions.find(x => x.code === e.target.value);
+                                        if (o) window.location.href = SeasonalLib.seasonHref(o);
+                                    }}>
+                                    {seasonOptions.map(o => (
+                                        <option key={o.code} value={o.code}>
+                                            {o.kind === 'current' ? t('{term} (current)', { term: o.label }) : t('{term} (archived)', { term: o.label })}
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
                             <div className="lang-switch" role="group" aria-label="Language / 언어">
                                 <button type="button" lang="en" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
                                 <button type="button" lang="ko" aria-pressed={lang === 'ko'} onClick={() => setLang('ko')}>한국어</button>
@@ -3141,6 +3182,15 @@ Plan Sorbonne-RdC-2024 | https://lettres.sorbonne-universite.fr/sites/default/fi
                                 {t('Archived: {term} round (selection closed). For the current round, go to', { term: SEMESTER.full })}{' '}
                                 {/* 같은 사이트 안 학기 이동이라 새 창 규칙의 예외 (스펙 §5.3) */}
                                 <a href={`/${boot.meta.current_term}/`}>{semesterCodeToFullName(boot.meta.current_term)}</a>.
+                            </div>
+                        </div>
+                    )}
+                    {IS_SEASONAL && seasonArchive && seasonOptions.length > 0 && (
+                        <div className="term-banner" role="status">
+                            <div className="term-banner__inner">
+                                {t('Archived: {term} programs (applications closed). For the current season, go to', { term: seasonArchive.label })}{' '}
+                                {/* 같은 사이트 안 계절 이동이라 새 창 규칙의 예외 (정규학기 보관 띠와 같다) */}
+                                <a href="/seasonal/">{seasonOptions[0].label}</a>.
                             </div>
                         </div>
                     )}

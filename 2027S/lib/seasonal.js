@@ -87,9 +87,63 @@
         });
     }
 
+    // ---- Past seasons (season drop-down) -------------------------------------
+    // /seasonal/ shows the current season; /seasonal/<code>/ shows a past one from
+    // its frozen copy. The backoffice build lists the past seasons in
+    // seasonal-data.json (archived_seasons: [{ code, label }]), so nobody keeps
+    // the list by hand.
+    var SEASON_CODE = /^(\d{2})(Su|W)$/;
+
+    // '/seasonal/26W/' -> '26W'; '/seasonal/', '/seasonal/27F/' -> null
+    function seasonCodeFromPath(pathname) {
+        var m = String(pathname || '').match(/^\/seasonal\/(\d{2}(?:Su|W))(\/|$)/);
+        return m ? m[1] : null;
+    }
+    // The number is the academic year: 26Su (summer 2026) < 26W (Jan 2027) < 27Su.
+    function _seasonOrder(code) {
+        var m = String(code || '').match(SEASON_CODE);
+        return m ? Number(m[1]) * 10 + (m[2] === 'W' ? 1 : 0) : -1;
+    }
+    // Drop-down options: the current season first, then past seasons newest first.
+    // live = the parsed live seasonal-data.json. No usable current code -> [].
+    // Fewer than two options -> the page hides the drop-down.
+    function seasonSwitcherOptions(live) {
+        var cfg = (live && live.config) || {};
+        var cur = String(cfg.season_code || '');
+        if (!SEASON_CODE.test(cur)) return [];
+        var seen = {};
+        seen[cur] = true;
+        var past = [];
+        (Array.isArray(live.archived_seasons) ? live.archived_seasons : []).forEach(function (s) {
+            var code = s && typeof s === 'object' ? String(s.code || '') : '';
+            if (!SEASON_CODE.test(code) || seen[code]) return;
+            seen[code] = true;
+            past.push({ code: code, label: String(s.label || '').trim() || code, kind: 'archived' });
+        });
+        past.sort(function (a, b) { return _seasonOrder(b.code) - _seasonOrder(a.code); });
+        return [{ code: cur, label: String(cfg.season_label || '').trim() || cur, kind: 'current' }].concat(past);
+    }
+    // -> { mode: 'current' } | { mode: 'archived', code, label } | { mode: 'redirect' }
+    // redirect = back to /seasonal/ (the current season's own code, or a season
+    // that was never archived).
+    function seasonPageMode(pathCode, live) {
+        if (!pathCode) return { mode: 'current' };
+        var hit = seasonSwitcherOptions(live).filter(function (o) { return o.kind === 'archived' && o.code === pathCode; })[0];
+        return hit ? { mode: 'archived', code: hit.code, label: hit.label } : { mode: 'redirect' };
+    }
+    // File path under the data root: the live file, or a past season's frozen copy.
+    function seasonDataPath(code) {
+        return code ? 'archive/' + code + '/seasonal-data.json' : 'seasonal-data.json';
+    }
+    function seasonHref(option) {
+        return option && option.kind === 'archived' ? '/seasonal/' + option.code + '/' : '/seasonal/';
+    }
+
     var SeasonalLib = { isSeasonalPath, programTypeLabel, formatWon, scholarshipLines,
                         seasonalFieldLabel, seasonalDescribeEntry, seasonalTypeOf,
-                        seasonalRoundOf, seasonalRoundLabel, seasonalHasRounds };
+                        seasonalRoundOf, seasonalRoundLabel, seasonalHasRounds,
+                        seasonCodeFromPath, seasonSwitcherOptions, seasonPageMode,
+                        seasonDataPath, seasonHref };
     if (typeof module !== 'undefined' && module.exports) module.exports = SeasonalLib;
     global.SeasonalLib = SeasonalLib;
 })(typeof window !== 'undefined' ? window : globalThis);
