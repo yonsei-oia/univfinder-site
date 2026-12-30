@@ -57,3 +57,10 @@ test('download terms sheet matches §4: no prior-inquiry line, link-only line in
     assert.ok(/\['3', '국제처 사이트로 연결하는 링크는 자유롭게 사용하실 수 있습니다\. 본 파일의 데이터를 다른 앱·사이트·파일에 옮겨 싣는 방식의 이용은 허가하지 않습니다\.'\]/.test(src));
     assert.ok(/You may freely link to the OIA site; copying this data into another app, website, or file is not permitted\./.test(src));
 });
+
+test('terms §6 takes questions about the terms only, not data-use permission requests', () => {
+    const s = section(6);
+    assert.ok(!/데이터 이용 허가/.test(s), '6항에 "데이터 이용 허가"가 남아 있다');
+    assert.ok(/<p>본 이용안내에 관한 문의는 아래로 연락하여 주시기 바랍니다\.<\/p>/.test(s), '6항 새 문장이 없다');
+    assert.ok(/mailto:ysoia@yonsei\.ac\.kr/.test(s), '6항 문의 메일이 없다');
+});
