@@ -97,10 +97,14 @@ test('page: loading reads the live file first, then the archived copy; unknown s
 
 test('page: an archived season does not load the update feed (it belongs to the current season)', () => {
     const LOAD = between('if (IS_SEASONAL) {', 'const { masterRows, updates, contentMap, offerings, mock } = await loadAllData(boot);');
-    const iElse = LOAD.indexOf("if (seasonMode.mode === 'archived') {");
-    const iFeed = LOAD.indexOf('await fetchJson(SEASONAL_UPDATES_URL)');
-    assert.ok(iElse >= 0 && iFeed > iElse);
-    assert.ok(/\} else \{[\s\S]*await fetchJson\(SEASONAL_UPDATES_URL\)/.test(LOAD.slice(iElse)), 'the feed is fetched only in the else branch');
+    const FEED = 'await fetchJson(SEASONAL_UPDATES_URL)';
+    assert.strictEqual(LOAD.split(FEED).length - 1, 1, 'the feed is fetched in exactly one place');
+    const iIf = LOAD.indexOf("if (seasonMode.mode === 'archived') {");
+    const iElse = LOAD.indexOf('} else {', iIf);
+    const iAfter = LOAD.indexOf('const upBySlug', iElse);
+    assert.ok(iIf >= 0 && iElse > iIf && iAfter > iElse);
+    assert.ok(!LOAD.slice(iIf, iElse).includes(FEED), 'not in the archived branch');
+    assert.ok(LOAD.slice(iElse, iAfter).includes(FEED), 'inside the else branch, before the feed is used');
 });
 
 test('page: the season drop-down sits in the header, same style as the term one, hidden with fewer than two seasons', () => {
